@@ -33,8 +33,9 @@
 - **Escenario concreto:** el usuario termina una sesión con un nuevo máximo; Room confirma la sesión y Android mata el proceso antes de `evaluateAndSaveRecordsForCompletedWorkout`. El historial conserva la sesión, pero el resumen o progreso no registra el récord hasta que haya otra operación que lo recalcule.
 - **Arreglo propuesto:** guardar sesión y récords dentro de una transacción de aplicación/Room, o hacer idempotente y automático el recálculo de récords pendientes al restaurar.
 
-#### M3. La estimación Epley de 1RM descarta series de más de 12 repeticiones sin que la SPEC lo limite
+#### [DECISIÓN DE PRODUCTO — SIN CAMBIOS] M3. La estimación Epley de 1RM descarta series de más de 12 repeticiones sin que la SPEC lo limite
 
+- **Estado:** Sin cambios por decisión de producto — Se mantiene de momento el rango 1–12 repeticiones para Epley tal como está implementado y cubierto de forma consistente en `Records.kt`, `WorkoutDao.kt` y `RecordsTest.kt`.
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/core/domain/Records.kt:33-42, 80-92`; la consulta de gráfica también limita el rango en `app/src/main/java/com/davidguijo/ferro/core/data/local/dao/WorkoutDao.kt:186-190`.
 - **Qué falla:** el producto especifica 1RM estimado mediante Epley, pero el cálculo solo acepta de 1 a 12 repeticiones. La aplicación omite silenciosamente la estimación en una serie válida de 13 o más repeticiones.
 - **Escenario concreto:** completar 85 kg × 15 genera un cálculo Epley de 127,5 kg, pero no actualiza el récord 1RM ni la serie de progreso. La prueba actual codifica el límite como comportamiento esperado, no como una decisión recogida en la SPEC.
@@ -98,7 +99,7 @@
 
 1. ~~Corregir A1 y verificar con una prueba de muerte/restauración del proceso mientras hay una edición pendiente.~~ *(Resuelto)*
 2. ~~Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.~~ *(Resuelto)*
-3. ~~Hacer atómica o recuperable la generación de récords (M2)~~ *(Resuelto)* y fijar explícitamente la política 1RM de más de 12 repeticiones (M3).
+3. ~~Hacer atómica o recuperable la generación de récords (M2)~~ *(Resuelto)* y ~~fijar explícitamente la política 1RM de más de 12 repeticiones (M3)~~ *(Sin cambios por decisión de producto)*.
 4. Acordar si las fotos forman parte del backup completo (M5) y añadir pruebas de alarma/notificación en dispositivo (M6).
 
 La tarea `./gradlew check assembleDebug` terminó correctamente (`BUILD SUCCESSFUL`). Gradle informó que los tests unitarios estaban `UP-TO-DATE`; por tanto, la ejecución no volvió a ejecutar las clases de test ya cacheadas. No se ejecutó una prueba instrumentada en dispositivo.
