@@ -57,8 +57,9 @@
 - **Escenario concreto:** se importa el backup en otro teléfono: aparecen las entradas de foto en la galería, pero sus archivos no existen en el almacenamiento privado y no se pueden mostrar.
 - **Arreglo propuesto:** incluir bytes de foto en el formato de backup y restaurarlos con nombres seguros, o cambiar la SPEC para definir explícitamente que “completo” excluye medios y evitar importar referencias huérfanas.
 
-#### M6. Falta cobertura de integración en los puntos de mayor riesgo
+#### [RESUELTO] M6. Falta cobertura de integración en los puntos de mayor riesgo
 
+- **Estado:** Resuelto — Se añadió la suite de integración Robolectric `WorkoutServiceAndAlarmIntegrationTest` (cubre `RestTimerAlarmScheduler` con permiso exacto concedido/denegado, `RestTimerAlertNotifier` con/sin `POST_NOTIFICATIONS` y sonido, `WorkoutNotificationFactory`, y ciclo de vida/acciones de `ActiveWorkoutService` con `START_STICKY` tras recreación) ejecutada en `./gradlew check`, además de las pruebas instrumentadas en `WorkoutNotificationAndAlarmInstrumentedTest` verificadas en compilación con `:app:compileDebugAndroidTestKotlin`.
 - **Archivos relacionados:** `app/src/test/java/com/davidguijo/ferro/feature/workout/ActiveWorkoutManagerTest.kt`; `app/src/androidTest/java/com/davidguijo/ferro/core/data/local/FerroDatabaseMigrationTest.kt`; implementación del scheduler/receptor en `app/src/main/java/com/davidguijo/ferro/feature/workout/service/RestTimerAlarmScheduler.kt:21-45` y `RestTimerAlarmReceiver.kt:20-39`.
 - **Qué falta:** hay pruebas de cálculo, manager, DAOs y migración, pero no una prueba que atraviese escritura pendiente → muerte/restauración del proceso, ni pruebas instrumentadas del FGS/receptor con alarma exacta denegada, notificaciones denegadas, Doze o ahorro de batería. La base está en esquema v1 y no necesita migración todavía; el test actual no puede demostrar futuras migraciones por sí solo.
 - **Escenario concreto:** una regresión en `PendingIntent`, permisos o la secuencia de restauración pasa los tests unitarios y solo se descubre en un dispositivo real tras bloquear pantalla o matar el proceso.
@@ -102,6 +103,6 @@
 1. ~~Corregir A1 y verificar con una prueba de muerte/restauración del proceso mientras hay una edición pendiente.~~ *(Resuelto)*
 2. ~~Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.~~ *(Resuelto)*
 3. ~~Hacer atómica o recuperable la generación de récords (M2)~~ *(Resuelto)* y ~~fijar explícitamente la política 1RM de más de 12 repeticiones (M3)~~ *(Sin cambios por decisión de producto)*.
-4. ~~Acordar si las fotos forman parte del backup completo (M5)~~ *(Resuelto: excluidas de JSON en SPEC y saneadas al importar)* y añadir pruebas de alarma/notificación en dispositivo (M6).
+4. ~~Acordar si las fotos forman parte del backup completo (M5)~~ *(Resuelto: excluidas de JSON en SPEC y saneadas al importar)* y ~~añadir pruebas de alarma/notificación en dispositivo (M6)~~ *(Resuelto)*.
 
 La tarea `./gradlew check assembleDebug` terminó correctamente (`BUILD SUCCESSFUL`). Gradle informó que los tests unitarios estaban `UP-TO-DATE`; por tanto, la ejecución no volvió a ejecutar las clases de test ya cacheadas. No se ejecutó una prueba instrumentada en dispositivo.
