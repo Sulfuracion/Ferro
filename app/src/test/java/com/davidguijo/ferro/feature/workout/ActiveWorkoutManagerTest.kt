@@ -31,18 +31,22 @@ import com.davidguijo.ferro.core.domain.model.WorkoutStatus
 import com.davidguijo.ferro.core.domain.model.WorkoutWithExercises
 import com.davidguijo.ferro.core.domain.repository.ActiveRestTimerStore
 import com.davidguijo.ferro.core.domain.repository.SettingsRepository
+import com.davidguijo.ferro.core.domain.repository.WorkoutRepository
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -141,8 +145,7 @@ class ActiveWorkoutManagerTest {
                     activeRestTimerStore = restTimerStore,
                     notificationController = freshNotificationController,
                     clock = clock,
-                    scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher()),
-                    debounceMillis = 0L
+                    scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
                 )
 
             manager2.restoreIfNeeded()
@@ -279,16 +282,159 @@ class ActiveWorkoutManagerTest {
             }
         }
 
-    private fun createManager(scope: CoroutineScope): ActiveWorkoutManager = ActiveWorkoutManager(
-        workoutRepository = workoutRepository,
+    @Test
+    fun `edicion de serie y notas persiste inmediatamente sin flushNow ni avance de reloj ante muerte del proceso`() =
+        runTest {
+            seedSampleExercisesAndHistory()
+            val routine = insertSampleRoutine()
+
+            val processJob = SupervisorJob()
+            val processScope = CoroutineScope(processJob + StandardTestDispatcher(testScheduler))
+            val manager1 = createManager(processScope)
+
+            val started = manager1.startFromRoutine(routine.routine.id)!!
+            val benchWeId = started.exercises[0].workoutExercise.id
+            val benchSetId = started.exercises[0].sets[0].id
+
+            manager1.updateSetValues(
+                workoutExerciseId = benchWeId,
+                setId = benchSetId,
+                weightKg = 102.5,
+                updateWeight = true,
+                reps = 9,
+                updateReps = true,
+                durationS = 45,
+                updateDuration = true,
+                distanceM = 120.0,
+                updateDistance = true
+            )
+            manager1.updateWorkoutName("Torso editado")
+            manager1.updateWorkoutNotes("Nota entreno")
+            manager1.updateExerciseNotes(benchWeId, "Nota ejercicio")
+
+            // Ejecuta en t = 0 ms sin avanzar el reloj ni llamar a flushNow() y espera la confirmación en Room
+            workoutRepository.observeActiveWorkout().first { workout ->
+                val ex = workout?.exercises?.firstOrNull()
+                val set = ex?.sets?.firstOrNull()
+                workout?.workout?.name == "Torso editado" &&
+                    workout.workout.notes == "Nota entreno" &&
+                    ex?.workoutExercise?.notes == "Nota ejercicio" &&
+                    set?.weightKg == 102.5 &&
+                    set.reps == 9 &&
+                    set.durationS == 45 &&
+                    set.distanceM == 120.0
+            }
+            assertEquals(0L, testScheduler.currentTime)
+
+            // Simula muerte abrupta del proceso antes de cualquier onStop()/flushNow()
+            processJob.cancel()
+
+            val manager2 = createManager(backgroundScope)
+            manager2.restoreIfNeeded()
+            val restored = manager2.state.value.workout
+            assertNotNull(restored)
+            assertEquals("Torso editado", restored?.workout?.name)
+            assertEquals("Nota entreno", restored?.workout?.notes)
+            assertEquals("Nota ejercicio", restored?.exercises?.get(0)?.workoutExercise?.notes)
+
+            val restoredSet = restored?.exercises?.get(0)?.sets?.get(0)!!
+            assertEquals(102.5, restoredSet.weightKg ?: 0.0, 1e-6)
+            assertEquals(9, restoredSet.reps)
+            assertEquals(45, restoredSet.durationS)
+            assertEquals(120.0, restoredSet.distanceM ?: 0.0, 1e-6)
+        }
+
+    @Test
+    fun `ediciones rapidas durante escritura en curso coalescen sin cancelar y sobreviven a muerte del proceso`() =
+        runTest {
+            seedSampleExercisesAndHistory()
+            val routine = insertSampleRoutine()
+
+            val gatedRepo = GatedWorkoutRepository(workoutRepository)
+            val processJob = SupervisorJob()
+            val processScope = CoroutineScope(processJob + StandardTestDispatcher(testScheduler))
+            val manager1 = createManager(processScope, repo = gatedRepo)
+
+            val started = manager1.startFromRoutine(routine.routine.id)!!
+            val benchWeId = started.exercises[0].workoutExercise.id
+            val benchSetId = started.exercises[0].sets[0].id
+
+            gatedRepo.resetAndArmGate()
+            manager1.updateSetValues(benchWeId, benchSetId, reps = 8, updateReps = true)
+            gatedRepo.awaitBlockedSave()
+
+            // Mientras la escritura #1 sigue en curso en Room, llegan múltiples ediciones seguidas + 1 no-op
+            manager1.updateSetValues(benchWeId, benchSetId, reps = 9, updateReps = true)
+            manager1.updateSetValues(benchWeId, benchSetId, reps = 10, updateReps = true)
+            manager1.updateSetValues(benchWeId, benchSetId, weightKg = 102.5, updateWeight = true)
+            manager1.updateSetValues(benchWeId, benchSetId, weightKg = 102.5, updateWeight = true)
+
+            gatedRepo.releaseGate()
+            gatedRepo.awaitSavesCompleted(2)
+
+            // Escritura inicial #1 + 1 escritura coalescente #2 con el estado final, sin avanzar reloj
+            assertEquals(2, gatedRepo.saveCount)
+            assertEquals(0L, testScheduler.currentTime)
+
+            processJob.cancel()
+
+            val manager2 = createManager(backgroundScope)
+            manager2.restoreIfNeeded()
+            val restoredSet = manager2.state.value.workout!!.exercises[0].sets[0]
+            assertEquals(102.5, restoredSet.weightKg ?: 0.0, 1e-6)
+            assertEquals(10, restoredSet.reps)
+        }
+
+    @Test
+    fun `finishWorkout durante escritura en curso espera limpiamente sin sobrescribir estado COMPLETED`() = runTest {
+        seedSampleExercisesAndHistory()
+        val routine = insertSampleRoutine()
+
+        val gatedRepo = GatedWorkoutRepository(workoutRepository)
+        val manager = createManager(backgroundScope, repo = gatedRepo)
+        val started = manager.startFromRoutine(routine.routine.id)!!
+        val benchWeId = started.exercises[0].workoutExercise.id
+        val benchSetId = started.exercises[0].sets[0].id
+        testScheduler.runCurrent()
+
+        gatedRepo.resetAndArmGate()
+        manager.updateSetValues(benchWeId, benchSetId, weightKg = 110.0, updateWeight = true)
+        testScheduler.runCurrent()
+        gatedRepo.awaitBlockedSave()
+
+        // Llega otro cambio y justo después el usuario pulsa terminar
+        manager.updateSetValues(benchWeId, benchSetId, reps = 5, updateReps = true)
+        val finishDeferred = async { manager.finishWorkout(IncompleteSetsStrategy.MARK_ALL_COMPLETED) }
+        testScheduler.runCurrent()
+
+        gatedRepo.releaseGate()
+        testScheduler.runCurrent()
+
+        val finishedId = finishDeferred.await()
+        assertEquals(started.workout.id, finishedId)
+        assertNull(workoutRepository.getActiveWorkout())
+
+        val persisted = workoutRepository.getWorkoutWithExercises(started.workout.id)
+        assertNotNull(persisted)
+        assertEquals(WorkoutStatus.COMPLETED, persisted?.workout?.status)
+        val persistedSet = persisted?.exercises?.get(0)?.sets?.get(0)!!
+        assertEquals(110.0, persistedSet.weightKg ?: 0.0, 1e-6)
+        assertEquals(5, persistedSet.reps)
+        assertTrue(persistedSet.completed)
+    }
+
+    private fun createManager(
+        scope: CoroutineScope,
+        repo: WorkoutRepository = workoutRepository
+    ): ActiveWorkoutManager = ActiveWorkoutManager(
+        workoutRepository = repo,
         routineRepository = routineRepository,
         personalRecordRepository = personalRecordRepository,
         settingsRepository = settingsRepository,
         activeRestTimerStore = restTimerStore,
         notificationController = notificationController,
         clock = clock,
-        scope = scope,
-        debounceMillis = 0L
+        scope = scope
     )
 
     private suspend fun seedSampleExercisesAndHistory() {
@@ -519,5 +665,45 @@ class ActiveWorkoutManagerTest {
         override fun cancelRestFinishedNotification() = Unit
 
         override fun canScheduleExactAlarms(): Boolean = true
+    }
+
+    private class GatedWorkoutRepository(private val delegate: WorkoutRepository) : WorkoutRepository by delegate {
+        var saveCount: Int = 0
+            private set
+
+        private val completedSaves = MutableStateFlow(0)
+        private var nextSaveGate: CompletableDeferred<Unit>? = null
+        private var blockedSignal: CompletableDeferred<Unit>? = null
+
+        fun resetAndArmGate() {
+            saveCount = 0
+            completedSaves.value = 0
+            nextSaveGate = CompletableDeferred()
+            blockedSignal = CompletableDeferred()
+        }
+
+        suspend fun awaitBlockedSave() {
+            blockedSignal?.await()
+        }
+
+        fun releaseGate() {
+            nextSaveGate?.complete(Unit)
+            nextSaveGate = null
+        }
+
+        suspend fun awaitSavesCompleted(count: Int) {
+            completedSaves.first { it >= count }
+        }
+
+        override suspend fun saveWorkoutWithExercises(workoutWithExercises: WorkoutWithExercises) {
+            val invocationIndex = ++saveCount
+            val gate = nextSaveGate
+            if (gate != null && invocationIndex == 1) {
+                blockedSignal?.complete(Unit)
+                gate.await()
+            }
+            delegate.saveWorkoutWithExercises(workoutWithExercises)
+            completedSaves.value = completedSaves.value + 1
+        }
     }
 }

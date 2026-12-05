@@ -39,14 +39,14 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,12 +62,13 @@ data class ActiveWorkoutSessionState(
 
 /**
  * Gestor único (@Singleton) del entreno activo en curso.
- * Mantiene el estado reactivo en memoria, agrupa escrituras frecuentes en Room (debounce corto)
- * y garantiza la recuperación completa si el sistema mata el proceso.
+ * Mantiene el estado reactivo en memoria, persiste en Room de forma inmediata con cola coalescente
+ * de un único vuelo y garantiza la recuperación completa si el sistema mata el proceso.
  */
 @Singleton
 class ActiveWorkoutManager
-internal constructor(
+@Inject
+constructor(
     private val workoutRepository: WorkoutRepository,
     private val routineRepository: RoutineRepository,
     private val personalRecordRepository: PersonalRecordRepository,
@@ -75,40 +76,18 @@ internal constructor(
     private val activeRestTimerStore: ActiveRestTimerStore,
     private val notificationController: WorkoutNotificationController,
     private val clock: Clock,
-    private val scope: CoroutineScope,
-    private val debounceMillis: Long
+    @ApplicationScope private val scope: CoroutineScope
 ) {
-    @Inject
-    constructor(
-        workoutRepository: WorkoutRepository,
-        routineRepository: RoutineRepository,
-        personalRecordRepository: PersonalRecordRepository,
-        settingsRepository: SettingsRepository,
-        activeRestTimerStore: ActiveRestTimerStore,
-        notificationController: WorkoutNotificationController,
-        clock: Clock,
-        @ApplicationScope scope: CoroutineScope
-    ) : this(
-        workoutRepository = workoutRepository,
-        routineRepository = routineRepository,
-        personalRecordRepository = personalRecordRepository,
-        settingsRepository = settingsRepository,
-        activeRestTimerStore = activeRestTimerStore,
-        notificationController = notificationController,
-        clock = clock,
-        scope = scope,
-        debounceMillis = DEFAULT_DEBOUNCE_MILLIS
-    )
-
     private val _state = MutableStateFlow(ActiveWorkoutSessionState())
     val state: StateFlow<ActiveWorkoutSessionState> = _state.asStateFlow()
 
     private val restoreMutex = Mutex()
     private val saveMutex = Mutex()
     private val restMutex = Mutex()
-    private val debounceLock = Any()
+    private val pendingSaveLock = Any()
 
-    private var debounceJob: Job? = null
+    private var hasPendingSave: Boolean = false
+    private var persistJob: Job? = null
     private var lastSessionsByWorkoutExerciseId: Map<String, ExerciseHistoryEntry?> = emptyMap()
     private var lastHandledRestEndMillis: Long = -1L
 
@@ -281,7 +260,7 @@ internal constructor(
                 workout = workout.workout.copy(name = name, updatedAt = now)
             )
         }
-        scheduleDebouncedSave()
+        enqueueImmediateSave()
         _state.value.let { current ->
             current.workout?.let { notificationController.syncWorkoutNotification(it, current.restTimer) }
         }
@@ -294,7 +273,7 @@ internal constructor(
                 workout = workout.workout.copy(notes = notes, updatedAt = now)
             )
         }
-        scheduleDebouncedSave()
+        enqueueImmediateSave()
     }
 
     fun updateExerciseNotes(workoutExerciseId: String, notes: String) {
@@ -311,7 +290,7 @@ internal constructor(
                     }
             )
         }
-        scheduleDebouncedSave()
+        enqueueImmediateSave()
     }
 
     suspend fun updateExerciseRest(workoutExerciseId: String, restSeconds: Int?) {
@@ -644,16 +623,31 @@ internal constructor(
         updateDistance: Boolean = false
     ) {
         val now = clock.millis()
-        mutateSet(workoutExerciseId, setId) { set ->
-            set.copy(
-                weightKg = if (updateWeight) weightKg else set.weightKg,
-                reps = if (updateReps) reps else set.reps,
-                durationS = if (updateDuration) durationS else set.durationS,
-                distanceM = if (updateDistance) distanceM else set.distanceM,
-                updatedAt = now
-            )
+        val changed =
+            mutateSet(workoutExerciseId, setId) { set ->
+                val newWeightKg = if (updateWeight) weightKg else set.weightKg
+                val newReps = if (updateReps) reps else set.reps
+                val newDurationS = if (updateDuration) durationS else set.durationS
+                val newDistanceM = if (updateDistance) distanceM else set.distanceM
+                if (newWeightKg == set.weightKg &&
+                    newReps == set.reps &&
+                    newDurationS == set.durationS &&
+                    newDistanceM == set.distanceM
+                ) {
+                    set
+                } else {
+                    set.copy(
+                        weightKg = newWeightKg,
+                        reps = newReps,
+                        durationS = newDurationS,
+                        distanceM = newDistanceM,
+                        updatedAt = now
+                    )
+                }
+            }
+        if (changed) {
+            enqueueImmediateSave()
         }
-        scheduleDebouncedSave()
     }
 
     suspend fun updateSetRpe(workoutExerciseId: String, setId: String, rpe: Double?) {
@@ -873,48 +867,49 @@ internal constructor(
     }
 
     /** Finaliza y guarda el entreno en transacción (`COMPLETED`, `endedAt`) y limpia la notificación. */
-    suspend fun finishWorkout(incompleteStrategy: IncompleteSetsStrategy): String? {
-        cancelPendingSave()
-        return saveMutex.withLock {
-            val current = _state.value
-            val currentWorkout = current.workout ?: return@withLock null
-            val now = clock.millis()
-            val completed =
-                prepareWorkoutForCompletion(
-                    workout = currentWorkout,
-                    incompleteStrategy = incompleteStrategy,
-                    targetPlaceholdersBySetId = current.targetPlaceholdersBySetId,
-                    endedAtMillis = now
-                )
-            workoutRepository.saveWorkoutWithExercises(completed)
-            personalRecordRepository.evaluateAndSaveRecordsForCompletedWorkout(completed)
-            clearRestAndNotificationsLocked()
-            lastSessionsByWorkoutExerciseId = emptyMap()
-            _state.update {
-                it.copy(
-                    workout = null,
-                    targetPlaceholdersBySetId = emptyMap(),
-                    previousSetsByWorkoutExerciseId = emptyMap(),
-                    restTimer = null
-                )
-            }
-            completed.workout.id
+    suspend fun finishWorkout(incompleteStrategy: IncompleteSetsStrategy): String? = saveMutex.withLock {
+        clearPendingSaveFlag()
+        val current = _state.value
+        val currentWorkout = current.workout ?: return@withLock null
+        val now = clock.millis()
+        val completed =
+            prepareWorkoutForCompletion(
+                workout = currentWorkout,
+                incompleteStrategy = incompleteStrategy,
+                targetPlaceholdersBySetId = current.targetPlaceholdersBySetId,
+                endedAtMillis = now
+            )
+        workoutRepository.saveWorkoutWithExercises(completed)
+        personalRecordRepository.evaluateAndSaveRecordsForCompletedWorkout(completed)
+        clearRestAndNotificationsLocked()
+        lastSessionsByWorkoutExerciseId = emptyMap()
+        _state.update {
+            it.copy(
+                workout = null,
+                targetPlaceholdersBySetId = emptyMap(),
+                previousSetsByWorkoutExerciseId = emptyMap(),
+                restTimer = null
+            )
         }
+        completed.workout.id
     }
 
     /** Descarta el entreno activo (`DISCARDED`) y quita la notificación persistente. */
     suspend fun discardActiveWorkout() {
-        cancelPendingSave()
         saveMutex.withLock {
+            clearPendingSaveFlag()
             discardExistingLocked()
         }
     }
 
     /** Fuerza el volcado inmediato a Room de cualquier cambio pendiente. */
     suspend fun flushNow() {
-        cancelPendingSave()
         saveMutex.withLock {
-            val workout = _state.value.workout ?: return@withLock
+            val workout =
+                synchronized(pendingSaveLock) {
+                    hasPendingSave = false
+                    _state.value.workout
+                } ?: return@withLock
             if (workout.workout.status == WorkoutStatus.IN_PROGRESS) {
                 workoutRepository.saveWorkoutWithExercises(workout)
             }
@@ -950,8 +945,8 @@ internal constructor(
     }
 
     private suspend fun discardExistingIfAnyInternal() {
-        cancelPendingSave()
         saveMutex.withLock {
+            clearPendingSaveFlag()
             discardExistingLocked()
         }
     }
@@ -995,29 +990,60 @@ internal constructor(
         }
     }
 
-    private fun scheduleDebouncedSave() {
-        synchronized(debounceLock) {
-            debounceJob?.cancel()
-            debounceJob =
-                scope.launch {
-                    if (debounceMillis > 0L) {
-                        delay(debounceMillis)
-                    }
-                    if (!isActive) return@launch
-                    saveMutex.withLock {
-                        val workout = _state.value.workout ?: return@withLock
-                        if (workout.workout.status == WorkoutStatus.IN_PROGRESS) {
-                            workoutRepository.saveWorkoutWithExercises(workout)
+    private fun enqueueImmediateSave() {
+        val jobToStart: Job? =
+            synchronized(pendingSaveLock) {
+                hasPendingSave = true
+                val existing = persistJob
+                if (existing != null && !existing.isCompleted && !existing.isCancelled) {
+                    null
+                } else {
+                    scope.launch(start = CoroutineStart.LAZY) {
+                        drainPendingSaves()
+                    }.also { persistJob = it }
+                }
+            }
+        jobToStart?.start()
+    }
+
+    private suspend fun drainPendingSaves() {
+        val myJob = currentCoroutineContext()[Job]
+        try {
+            while (true) {
+                var shouldContinue = true
+                saveMutex.withLock {
+                    val snapshot =
+                        synchronized(pendingSaveLock) {
+                            if (!hasPendingSave) {
+                                if (persistJob == myJob) {
+                                    persistJob = null
+                                }
+                                shouldContinue = false
+                                null
+                            } else {
+                                hasPendingSave = false
+                                _state.value.workout
+                            }
                         }
+                    if (snapshot != null && snapshot.workout.status == WorkoutStatus.IN_PROGRESS) {
+                        workoutRepository.saveWorkoutWithExercises(snapshot)
                     }
                 }
+                if (!shouldContinue) break
+            }
+        } catch (t: Throwable) {
+            synchronized(pendingSaveLock) {
+                if (persistJob == myJob) {
+                    persistJob = null
+                }
+            }
+            throw t
         }
     }
 
-    private fun cancelPendingSave() {
-        synchronized(debounceLock) {
-            debounceJob?.cancel()
-            debounceJob = null
+    private fun clearPendingSaveFlag() {
+        synchronized(pendingSaveLock) {
+            hasPendingSave = false
         }
     }
 
@@ -1028,25 +1054,54 @@ internal constructor(
         }
     }
 
-    private fun mutateSet(workoutExerciseId: String, setId: String, transform: (WorkoutSet) -> WorkoutSet) {
-        mutateWorkout { workout ->
-            workout.copy(
-                workout = workout.workout.copy(updatedAt = clock.millis()),
-                exercises =
-                    workout.exercises.map { ex ->
-                        if (ex.workoutExercise.id == workoutExerciseId) {
-                            ex.copy(
-                                sets =
-                                    ex.sets.map { set ->
-                                        if (set.id == setId) transform(set) else set
+    private fun mutateSet(workoutExerciseId: String, setId: String, transform: (WorkoutSet) -> WorkoutSet): Boolean {
+        var changed = false
+        _state.update { current ->
+            val workout = current.workout ?: return@update current
+            var workoutChanged = false
+            val updatedExercises =
+                workout.exercises.map { ex ->
+                    if (ex.workoutExercise.id == workoutExerciseId) {
+                        var exChanged = false
+                        val updatedSets =
+                            ex.sets.map { set ->
+                                if (set.id == setId) {
+                                    val next = transform(set)
+                                    if (next != set) {
+                                        exChanged = true
+                                        next
+                                    } else {
+                                        set
                                     }
-                            )
+                                } else {
+                                    set
+                                }
+                            }
+                        if (exChanged) {
+                            workoutChanged = true
+                            ex.copy(sets = updatedSets)
                         } else {
                             ex
                         }
+                    } else {
+                        ex
                     }
-            )
+                }
+            if (!workoutChanged) {
+                changed = false
+                current
+            } else {
+                changed = true
+                current.copy(
+                    workout =
+                        workout.copy(
+                            workout = workout.workout.copy(updatedAt = clock.millis()),
+                            exercises = updatedExercises
+                        )
+                )
+            }
         }
+        return changed
     }
 
     private suspend fun loadHistoryEntries(workout: WorkoutWithExercises): Map<String, ExerciseHistoryEntry?> =
@@ -1064,9 +1119,5 @@ internal constructor(
     ): Map<String, List<PreviousSetSnapshot?>> = workout.exercises.associate { ex ->
         val entry = historyEntries[ex.workoutExercise.id]
         ex.workoutExercise.id to resolvePreviousSetsForExercise(entry, ex.sets.size)
-    }
-
-    companion object {
-        const val DEFAULT_DEBOUNCE_MILLIS: Long = 250L
     }
 }

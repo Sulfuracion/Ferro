@@ -103,8 +103,7 @@ class CalendarAndSessionDetailTest {
                 activeRestTimerStore = NoOpRestTimerStore(),
                 notificationController = NoOpNotificationController(),
                 clock = clock,
-                scope = CoroutineScope(SupervisorJob() + testDispatcher),
-                debounceMillis = 0L
+                scope = CoroutineScope(SupervisorJob() + testDispatcher)
             )
     }
 
