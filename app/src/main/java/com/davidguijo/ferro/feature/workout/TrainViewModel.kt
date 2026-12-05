@@ -3,6 +3,7 @@ package com.davidguijo.ferro.feature.workout
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.davidguijo.ferro.core.domain.computeWeeklyStreak
+import com.davidguijo.ferro.core.domain.localDateBoundaryTickerFlow
 import com.davidguijo.ferro.core.domain.localizedName
 import com.davidguijo.ferro.core.domain.model.Exercise
 import com.davidguijo.ferro.core.domain.model.RoutineWithExercises
@@ -81,11 +82,16 @@ internal constructor(
     )
 
     private val localOverlay = MutableStateFlow(LocalOverlay())
+    private val manualDateRefreshTick = MutableStateFlow(0L)
 
     init {
         viewModelScope.launch {
             runCatching { activeWorkoutManager.restoreIfNeeded() }
         }
+    }
+
+    fun refreshForCurrentDate() {
+        manualDateRefreshTick.update { it + 1L }
     }
 
     val uiState: StateFlow<TrainUiState> =
@@ -99,8 +105,10 @@ internal constructor(
                 TrainDataBundle(routines, exercises, settings, completedWorkouts)
             },
             activeWorkoutManager.state,
-            localOverlay
-        ) { bundle, activeSession, overlay ->
+            localOverlay,
+            localDateBoundaryTickerFlow(clock, zoneId),
+            manualDateRefreshTick
+        ) { bundle, activeSession, overlay, _, _ ->
             val isSpanish = resolveIsSpanish(bundle.settings.language, systemLanguageProvider())
             val exercisesById = bundle.exercises.associateBy { it.id }
             val routineItems =

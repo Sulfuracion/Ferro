@@ -31,6 +31,8 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -281,6 +283,110 @@ class ProgressStatsDaoAndViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `ProgressViewModel recalcula semana y recuperacion al cruzar medianoche y al reanudar`() = runTest {
+        val localDispatcher = UnconfinedTestDispatcher(testScheduler)
+        Dispatchers.setMain(localDispatcher)
+        val localDb = createInMemoryFerroDatabase(localDispatcher)
+        try {
+            val localExerciseRepo = RoomExerciseRepository(localDb.exerciseDao(), fixedClock)
+            val localWorkoutRepo = RoomWorkoutRepository(localDb.workoutDao(), fixedClock)
+            val bench =
+                Exercise(
+                    id = "ex-bench-m4",
+                    nameEs = "Press banca",
+                    nameEn = "Bench press",
+                    primaryMuscle = Muscle.CHEST,
+                    secondaryMuscles = emptyList(),
+                    equipment = Equipment.BARBELL,
+                    trackingType = TrackingType.WEIGHT_REPS,
+                    instructionsEs = "",
+                    instructionsEn = "",
+                    isCustom = false,
+                    archived = false,
+                    createdAt = 1_000L,
+                    updatedAt = 1_000L
+                )
+            localExerciseRepo.upsertExercise(bench)
+
+            val saturdayMorning = LocalDateTime.of(2026, 11, 21, 10, 0, 0).toInstant(utc).toEpochMilli()
+            localWorkoutRepo.saveWorkoutWithExercises(
+                completedWorkout(
+                    id = "w-sat-m4",
+                    name = "Sábado",
+                    startedAt = saturdayMorning,
+                    endedAt = saturdayMorning + 3_600_000L,
+                    exerciseId = "ex-bench-m4",
+                    sets = listOf(completedSet("s-sat", "we-w-sat-m4", 0, SetType.NORMAL, 100.0, 5, saturdayMorning))
+                )
+            )
+
+            val sundayBeforeMidnight = LocalDateTime.of(2026, 11, 22, 23, 59, 59).toInstant(utc).toEpochMilli()
+            val mondayAfterMidnight = LocalDateTime.of(2026, 11, 23, 0, 0, 1).toInstant(utc).toEpochMilli()
+            val tuesdayMorning = LocalDateTime.of(2026, 11, 24, 9, 0, 0).toInstant(utc).toEpochMilli()
+            val mutableClock = MutableProgressClock(sundayBeforeMidnight, utc)
+            val settingsRepo = FakeSettingsRepository(Settings(firstDayOfWeek = DayOfWeek.MONDAY))
+
+            val viewModel =
+                ProgressViewModel(
+                    workoutRepository = localWorkoutRepo,
+                    settingsRepository = settingsRepo,
+                    clock = mutableClock,
+                    zoneId = utc
+                )
+
+            viewModel.uiState.test {
+                var initial = awaitItem()
+                while (!initial.isLoaded) {
+                    initial = awaitItem()
+                }
+                assertEquals(1, initial.summaryStats.workoutsThisWeek)
+                assertEquals(1, initial.muscleRecovery.single().daysSinceLastTrained)
+
+                // Al cruzar la medianoche del domingo al lunes empieza una nueva semana
+                mutableClock.setMillis(mondayAfterMidnight)
+                testScheduler.advanceTimeBy(1_000L)
+                testScheduler.runCurrent()
+
+                var mondayState = awaitItem()
+                while (mondayState.summaryStats.workoutsThisWeek != 0) {
+                    mondayState = awaitItem()
+                }
+                assertEquals(0, mondayState.summaryStats.workoutsThisWeek)
+                assertEquals(2, mondayState.muscleRecovery.single().daysSinceLastTrained)
+
+                // Al reanudar la pantalla en un nuevo día sin esperar a medianoche, refreshForCurrentDate() actualiza
+                mutableClock.setMillis(tuesdayMorning)
+                viewModel.refreshForCurrentDate()
+
+                var tuesdayState = awaitItem()
+                while (tuesdayState.muscleRecovery.single().daysSinceLastTrained != 3) {
+                    tuesdayState = awaitItem()
+                }
+                assertEquals(3, tuesdayState.muscleRecovery.single().daysSinceLastTrained)
+
+                cancelAndIgnoreRemainingEvents()
+            }
+        } finally {
+            localDb.close()
+            Dispatchers.setMain(testDispatcher)
+        }
+    }
+
+    private class MutableProgressClock(private var currentMillis: Long, private val zone: ZoneId) : Clock() {
+        fun setMillis(millis: Long) {
+            currentMillis = millis
+        }
+
+        override fun getZone(): ZoneId = zone
+
+        override fun withZone(zone: ZoneId): Clock = this
+
+        override fun instant(): Instant = Instant.ofEpochMilli(currentMillis)
+
+        override fun millis(): Long = currentMillis
     }
 
     private fun completedWorkout(

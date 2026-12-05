@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.davidguijo.ferro.core.domain.ProgressCalculations
 import com.davidguijo.ferro.core.domain.WeightUnit
+import com.davidguijo.ferro.core.domain.localDateBoundaryTickerFlow
 import com.davidguijo.ferro.core.domain.model.MuscleRecoveryItem
 import com.davidguijo.ferro.core.domain.model.MuscleVolumeComparison
 import com.davidguijo.ferro.core.domain.model.ProgressSummaryStats
@@ -16,6 +17,7 @@ import java.time.Clock
 import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
 data class ProgressUiState(
     val isLoaded: Boolean = false,
@@ -77,11 +80,19 @@ internal constructor(
     private val latestBodyWeightFlow =
         bodyMeasurementRepository?.observeLatestMeasurement()?.map { it?.weightKg } ?: flowOf(null)
 
+    private val manualDateRefreshTick = MutableStateFlow(0L)
+
+    fun refreshForCurrentDate() {
+        manualDateRefreshTick.update { it + 1L }
+    }
+
     val uiState: StateFlow<ProgressUiState> =
         combine(
             settingsRepository.observeSettings(),
-            latestBodyWeightFlow
-        ) { settings, latestBodyWeightKg ->
+            latestBodyWeightFlow,
+            localDateBoundaryTickerFlow(clock, zoneId),
+            manualDateRefreshTick
+        ) { settings, latestBodyWeightKg, _, _ ->
             settings to latestBodyWeightKg
         }.flatMapLatest { (settings, latestBodyWeightKg) ->
             val nowMillis = clock.millis()

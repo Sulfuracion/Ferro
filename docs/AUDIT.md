@@ -41,8 +41,9 @@
 - **Escenario concreto:** completar 85 kg × 15 genera un cálculo Epley de 127,5 kg, pero no actualiza el récord 1RM ni la serie de progreso. La prueba actual codifica el límite como comportamiento esperado, no como una decisión recogida en la SPEC.
 - **Arreglo propuesto:** acordar y documentar un rango de repeticiones de producto, y aplicar el mismo rango al cálculo de récords, gráficas, tablas y pruebas. Si se mantiene el límite, mostrar que esa serie no se usa para estimar.
 
-#### M4. Las estadísticas basadas en la fecha pueden quedar obsoletas hasta que emita otro Flow
+#### [RESUELTO] M4. Las estadísticas basadas en la fecha pueden quedar obsoletas hasta que emita otro Flow
 
+- **Estado:** Resuelto — Se añadió `millisUntilNextLocalMidnight` / `localDateBoundaryTickerFlow` en `DateBoundaryCalculations.kt` (usando `Clock` y `ZoneId`, compatible con DST) y `refreshForCurrentDate()` conectado a `Lifecycle.Event.ON_RESUME` en `ProgressScreen`/`ProgressViewModel` y `TrainScreen`/`TrainViewModel`. Cubierto con pruebas en `DateBoundaryCalculationsTest`, `ProgressStatsDaoAndViewModelTest` y `TrainViewModelTest`.
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/feature/progress/ProgressViewModel.kt:80-109, 145-150`; racha en `app/src/main/java/com/davidguijo/ferro/feature/workout/TrainViewModel.kt:91-103, 116-137`.
 - **Qué falla:** la semana actual, el volumen semanal, la racha y la recuperación se calculan al recibir emisiones de repositorios. No hay un evento temporal que fuerce el recálculo al cruzar medianoche o el inicio de semana mientras la pantalla sigue abierta.
 - **Escenario concreto:** la app permanece abierta al cambiar de semana. La racha de Entrenar y el resumen “esta semana” pueden seguir mostrando la semana anterior hasta que cambien ajustes/datos o se recree la pantalla.
