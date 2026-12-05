@@ -36,7 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davidguijo.ferro.R
@@ -305,7 +304,7 @@ private fun CalendarDayCell(cell: CalendarDayCellUi, onSelectDate: (LocalDate) -
                 .clip(RoundedCornerShape(FerroTheme.radius.sm))
                 .background(backgroundColor)
                 .border(
-                    width = 1.dp,
+                    width = FerroTheme.sizes.borderThin,
                     color = borderColor,
                     shape = RoundedCornerShape(FerroTheme.radius.sm)
                 )
@@ -319,14 +318,14 @@ private fun CalendarDayCell(cell: CalendarDayCellUi, onSelectDate: (LocalDate) -
                 color = textColor
             )
             if (cell.hasWorkouts) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(FerroTheme.spacing.spaceHalf))
                 Box(
                     modifier =
                         Modifier
-                            .size(4.dp)
+                            .size(FerroTheme.sizes.indicatorDot)
                             .background(
                                 color = if (cell.isSelected) colors.onBrasa else colors.brasa,
-                                shape = RoundedCornerShape(2.dp)
+                                shape = RoundedCornerShape(FerroTheme.radius.xs)
                             )
                 )
             }

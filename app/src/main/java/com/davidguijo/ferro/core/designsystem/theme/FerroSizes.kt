@@ -13,7 +13,18 @@ data class FerroSizes(
     val buttonHeight: Dp = 48.dp,
     val iconSm: Dp = 16.dp,
     val iconMd: Dp = 20.dp,
-    val iconLg: Dp = 24.dp
+    val iconLg: Dp = 24.dp,
+    val borderThin: Dp = 1.dp,
+    val progressBarHeight: Dp = 3.dp,
+    val indicatorDot: Dp = 4.dp,
+    val setColWidth: Dp = 40.dp,
+    val setWeightColWidth: Dp = 72.dp,
+    val setRepsColWidth: Dp = 56.dp,
+    val setSingleFieldColWidth: Dp = 104.dp,
+    val setRpeColWidth: Dp = 44.dp,
+    val checkboxVisualSize: Dp = 28.dp,
+    val inputFieldWidth: Dp = 104.dp,
+    val unitLabelWidth: Dp = 28.dp
 )
 
 internal val LocalFerroSizes = staticCompositionLocalOf { FerroSizes() }

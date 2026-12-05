@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 /** Escala de espaciado de Ferro (tokens space-1 … space-7). */
 @Immutable
 data class FerroSpacing(
+    val spaceHalf: Dp = 2.dp,
     val space1: Dp = 4.dp,
     val space2: Dp = 8.dp,
     val space3: Dp = 12.dp,

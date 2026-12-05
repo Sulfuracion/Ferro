@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.davidguijo.ferro.R
 import com.davidguijo.ferro.core.designsystem.component.FerroBottomSheet
 import com.davidguijo.ferro.core.designsystem.component.FerroButton
@@ -103,7 +102,7 @@ internal fun BodyMeasurementFormSheet(
                     Modifier
                         .fillMaxWidth()
                         .border(
-                            width = 1.dp,
+                            width = FerroTheme.sizes.borderThin,
                             color = colors.lineStrong,
                             shape = RoundedCornerShape(FerroTheme.radius.md)
                         )
@@ -282,14 +281,14 @@ private fun MetricInputRow(
                 imeAction = imeAction,
                 textAlign = TextAlign.End,
                 locale = locale,
-                modifier = Modifier.width(104.dp)
+                modifier = Modifier.width(FerroTheme.sizes.inputFieldWidth)
             )
             Spacer(modifier = Modifier.width(spacing.space2))
             Text(
                 text = unitLabel,
                 style = FerroTheme.typography.caption,
                 color = colors.inkMuted,
-                modifier = Modifier.width(28.dp)
+                modifier = Modifier.width(FerroTheme.sizes.unitLabelWidth)
             )
         }
         if (errorText != null) {

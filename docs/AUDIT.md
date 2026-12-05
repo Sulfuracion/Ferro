@@ -75,8 +75,9 @@
 - **Escenario concreto:** una corrección terminológica o de accesibilidad debe cambiarse en código y no puede variar por configuración regional.
 - **Arreglo propuesto:** mover los labels a `strings.xml` y `values-en/strings.xml` (con plurals solo donde el texto dependa del número).
 
-#### B2. Algunas pantallas usan tamaños literales en vez de tokens Ferro
+#### [RESUELTO] B2. Algunas pantallas usan tamaños literales en vez de tokens Ferro
 
+- **Estado:** Resuelto — Se ampliaron `FerroSizes`, `FerroSpacing` (`spaceHalf`) y `FerroRadius` (`xs`) en `core.designsystem.theme` y se sustituyeron los `.dp` literales en `CalendarScreen`, `ActiveWorkoutMiniBar`, `ActiveSetRow` y `BodyMeasurementFormSheet`. En `RoutineUiFormatting`, `supersetAccentColor` alterna ahora tokens neutros (`inkMuted` / `inkSubtle`) sin reciclar `setWarmup`, `setDrop`, `brasaText` ni `success`.
 - **Archivo y línea:** colores de superseries en `app/src/main/java/com/davidguijo/ferro/feature/routines/RoutineUiFormatting.kt:24-33`; dimensiones en `feature/history/CalendarScreen.kt:308, 322, 326, 329`, `feature/workout/ActiveWorkoutMiniBar.kt:72`, `feature/workout/ActiveSetRow.kt:745-750` y `feature/body/BodyMeasurementFormSheet.kt:285, 292`.
 - **Qué falla:** hay dimensiones `.dp` directas en pantallas/componentes de feature. Además, el color por grupo de superserie recicla `setWarmup`, `setDrop`, `brasaText` y `success`; la guía reserva la brasa para acción principal, serie completada y récords, y esos colores semánticos pierden su significado al marcar grupos.
 - **Escenario concreto:** al ajustar el sistema de diseño, esos elementos no siguen los tokens y quedan con medidas distintas al resto de la interfaz.
@@ -92,12 +93,12 @@
 
 ## Resumen
 
-| Gravedad | Cantidad | Hallazgos |
+| Gravedad | Cantidad | Estado final |
 | --- | ---: | --- |
 | Crítico | 0 | — |
-| Alto | 1 (1 resuelto) | A1 (resuelto): pérdida posible del último cambio durante el debounce |
-| Medio | 6 | M1–M6: recuperación del FGS, atomicidad de récords, límite 1RM, actualización temporal, fotos en backup, cobertura de integración |
-| Bajo | 2 | B1–B2: texto literal y tokens de diseño incumplidos en UI |
+| Alto | 1 | A1 resuelto |
+| Medio | 6 | M1, M2, M4, M5, M6 resueltos; M3 sin cambios por decisión de producto |
+| Bajo | 2 | B1, B2 resueltos |
 
 ## Recomendación antes del uso diario
 

@@ -25,11 +25,10 @@ internal fun SetType.toFerroSetType(): FerroSetType = when (this) {
 internal fun supersetAccentColor(group: String): Color {
     val colors = FerroTheme.colors
     val firstChar = group.firstOrNull()?.uppercaseChar() ?: 'A'
-    return when ((firstChar.code - 'A'.code).mod(4)) {
-        0 -> colors.setWarmup
-        1 -> colors.setDrop
-        2 -> colors.brasaText
-        else -> colors.success
+    return if ((firstChar.code - 'A'.code).mod(2) == 0) {
+        colors.inkMuted
+    } else {
+        colors.inkSubtle
     }
 }
 

@@ -25,7 +25,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.davidguijo.ferro.R
 import com.davidguijo.ferro.core.designsystem.component.FerroDivider
 import com.davidguijo.ferro.core.designsystem.component.FerroPreviews
@@ -69,14 +68,14 @@ fun ActiveWorkoutMiniBar(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(3.dp)
+                            .height(FerroTheme.sizes.progressBarHeight)
                             .background(colors.line)
                 ) {
                     Box(
                         modifier =
                             Modifier
                                 .fillMaxWidth(restProgress.coerceIn(0f, 1f))
-                                .height(3.dp)
+                                .height(FerroTheme.sizes.progressBarHeight)
                                 .background(colors.brasa)
                     )
                 }

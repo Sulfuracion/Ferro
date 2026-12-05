@@ -52,7 +52,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.davidguijo.ferro.R
 import com.davidguijo.ferro.core.designsystem.component.NumberField
 import com.davidguijo.ferro.core.designsystem.component.SetTypeBadge
@@ -120,7 +119,7 @@ internal fun ActiveSetsTableHeader(
                 color = colors.inkMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.width(SET_COL_WIDTH)
+                modifier = Modifier.width(FerroTheme.sizes.setColWidth)
             )
             Text(
                 text = stringResource(R.string.active_set_col_previous).uppercase(),
@@ -147,7 +146,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(WEIGHT_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setWeightColWidth)
                     )
                     Text(
                         text = stringResource(R.string.active_set_col_reps).uppercase(),
@@ -155,7 +154,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(REPS_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setRepsColWidth)
                     )
                 }
 
@@ -166,7 +165,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(SINGLE_FIELD_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setSingleFieldColWidth)
                     )
                 }
 
@@ -177,7 +176,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(SINGLE_FIELD_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setSingleFieldColWidth)
                     )
                 }
 
@@ -188,7 +187,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(WEIGHT_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setWeightColWidth)
                     )
                     Text(
                         text = stringResource(R.string.active_set_col_duration).uppercase(),
@@ -196,7 +195,7 @@ internal fun ActiveSetsTableHeader(
                         color = colors.inkMuted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(REPS_COL_WIDTH)
+                        modifier = Modifier.width(FerroTheme.sizes.setRepsColWidth)
                     )
                 }
             }
@@ -208,7 +207,7 @@ internal fun ActiveSetsTableHeader(
                     color = colors.inkMuted,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    modifier = Modifier.width(RPE_COL_WIDTH)
+                    modifier = Modifier.width(FerroTheme.sizes.setRpeColWidth)
                 )
             }
 
@@ -325,7 +324,7 @@ internal fun ActiveSetRow(
                     horizontalArrangement = Arrangement.spacedBy(spacing.space2)
                 ) {
                     Box(
-                        modifier = Modifier.width(SET_COL_WIDTH),
+                        modifier = Modifier.width(FerroTheme.sizes.setColWidth),
                         contentAlignment = Alignment.Center
                     ) {
                         SetTypeBadge(
@@ -365,7 +364,7 @@ internal fun ActiveSetRow(
                             rpeLabel = set.rpeLabel,
                             completed = set.completed,
                             onClick = onRpeClick,
-                            modifier = Modifier.width(RPE_COL_WIDTH)
+                            modifier = Modifier.width(FerroTheme.sizes.setRpeColWidth)
                         )
                     }
 
@@ -561,7 +560,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = firstAction,
                 onImeAction = onFirstIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(0, WEIGHT_COL_WIDTH)
+                modifier = Modifier.fieldModifier(0, FerroTheme.sizes.setWeightColWidth)
             )
             NumberField(
                 value = set.repsInput,
@@ -572,7 +571,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = secondAction,
                 onImeAction = onSecondIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(1, REPS_COL_WIDTH)
+                modifier = Modifier.fieldModifier(1, FerroTheme.sizes.setRepsColWidth)
             )
         }
 
@@ -587,7 +586,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = action,
                 onImeAction = onIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(0, SINGLE_FIELD_COL_WIDTH)
+                modifier = Modifier.fieldModifier(0, FerroTheme.sizes.setSingleFieldColWidth)
             )
         }
 
@@ -602,7 +601,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = action,
                 onImeAction = onIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(0, SINGLE_FIELD_COL_WIDTH)
+                modifier = Modifier.fieldModifier(0, FerroTheme.sizes.setSingleFieldColWidth)
             )
         }
 
@@ -618,7 +617,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = firstAction,
                 onImeAction = onFirstIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(0, WEIGHT_COL_WIDTH)
+                modifier = Modifier.fieldModifier(0, FerroTheme.sizes.setWeightColWidth)
             )
             NumberField(
                 value = set.durationInput,
@@ -629,7 +628,7 @@ private fun androidx.compose.foundation.layout.RowScope.SetInputFields(
                 imeAction = secondAction,
                 onImeAction = onSecondIme,
                 locale = locale,
-                modifier = Modifier.fieldModifier(1, REPS_COL_WIDTH)
+                modifier = Modifier.fieldModifier(1, FerroTheme.sizes.setRepsColWidth)
             )
         }
     }
@@ -648,7 +647,7 @@ private fun RpeCellButton(rpeLabel: String?, completed: Boolean, onClick: () -> 
                 .background(colors.surfaceRaised, shape)
                 .then(
                     if (!completed) {
-                        Modifier.border(1.dp, colors.lineStrong, shape)
+                        Modifier.border(FerroTheme.sizes.borderThin, colors.lineStrong, shape)
                     } else {
                         Modifier
                     }
@@ -703,11 +702,11 @@ private fun SetDoneCheckbox(completed: Boolean, onClick: () -> Unit) {
         Box(
             modifier =
                 Modifier
-                    .size(CHECKBOX_VISUAL_SIZE)
+                    .size(FerroTheme.sizes.checkboxVisualSize)
                     .background(boxColor, shape)
                     .then(
                         if (!completed) {
-                            Modifier.border(1.dp, colors.lineStrong, shape)
+                            Modifier.border(FerroTheme.sizes.borderThin, colors.lineStrong, shape)
                         } else {
                             Modifier
                         }
@@ -742,11 +741,5 @@ private fun useCompactSetLayout(maxWidthDp: Float, fontScale: Float, showRpeColu
     return maxWidthDp >= minRequiredWidth
 }
 
-private val SET_COL_WIDTH = 40.dp
-private val WEIGHT_COL_WIDTH = 72.dp
-private val REPS_COL_WIDTH = 56.dp
-private val SINGLE_FIELD_COL_WIDTH = 104.dp
-private val RPE_COL_WIDTH = 44.dp
-private val CHECKBOX_VISUAL_SIZE = 28.dp
 private const val CHECK_ANIM_MS = 120
 private const val LARGE_FONT_THRESHOLD = 1.5f
