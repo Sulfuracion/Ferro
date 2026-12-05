@@ -252,7 +252,7 @@ internal fun ActiveSetRow(
 
     val rowBackground by
         animateColorAsState(
-            targetValue = if (set.completed) colors.brasaSoft else Color.Transparent,
+            targetValue = if (set.completed) colors.brasaSoft else colors.surface,
             animationSpec = FerroMotion.fastSpec(),
             label = "set_row_bg"
         )
@@ -274,23 +274,26 @@ internal fun ActiveSetRow(
             }
         },
         backgroundContent = {
+            val isSwipingToDelete = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(
-                            color = colors.danger,
+                            color = if (isSwipingToDelete) colors.danger else Color.Transparent,
                             shape = RoundedCornerShape(FerroTheme.radius.md)
                         )
                         .padding(horizontal = spacing.space4),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = stringResource(R.string.active_set_delete_cd),
-                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
-                    tint = colors.onBrasa
-                )
+                if (isSwipingToDelete) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.active_set_delete_cd),
+                        modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                        tint = colors.onBrasa
+                    )
+                }
             }
         }
     ) {
@@ -334,6 +337,7 @@ internal fun ActiveSetRow(
 
                     PreviousSetCell(
                         previousLabel = set.previousLabel,
+                        completed = set.completed,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCopyPrevious()
@@ -397,6 +401,7 @@ internal fun ActiveSetRow(
                         )
                         PreviousSetCell(
                             previousLabel = set.previousLabel,
+                            completed = set.completed,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onCopyPrevious()
@@ -451,10 +456,21 @@ internal fun ActiveSetRow(
 }
 
 @Composable
-private fun PreviousSetCell(previousLabel: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PreviousSetCell(
+    previousLabel: String?,
+    completed: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val colors = FerroTheme.colors
     val hasPrevious = previousLabel != null
     val copyCd = stringResource(R.string.active_set_copy_previous_cd)
+    val textColor =
+        when {
+            completed && hasPrevious -> colors.ink
+            completed || hasPrevious -> colors.inkMuted
+            else -> colors.inkSubtle
+        }
 
     Box(
         modifier =
@@ -475,7 +491,7 @@ private fun PreviousSetCell(previousLabel: String?, onClick: () -> Unit, modifie
         Text(
             text = previousLabel ?: stringResource(R.string.active_set_previous_none),
             style = FerroTheme.typography.caption,
-            color = if (hasPrevious) colors.inkMuted else colors.inkSubtle,
+            color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
