@@ -28,11 +28,7 @@ class RestTimerAlarmReceiver : BroadcastReceiver() {
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                activeWorkoutManager.restoreIfNeeded()
-                activeWorkoutManager.onRestTimerExpired(
-                    expectedEndAtMillis = expectedEndMillis,
-                    fromBackgroundReceiver = true
-                )
+                activeWorkoutManager.onRestAlarmReceived(expectedEndAtMillis = expectedEndMillis)
             } finally {
                 pendingResult.finish()
             }

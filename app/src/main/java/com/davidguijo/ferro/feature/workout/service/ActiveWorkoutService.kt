@@ -1,5 +1,7 @@
 package com.davidguijo.ferro.feature.workout.service
 
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -57,35 +59,53 @@ class ActiveWorkoutService : Service() {
             }
 
             ACTION_REST_ADD_15 -> {
-                promoteToForeground()
+                if (!promoteToForeground()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 ensureObserversStarted()
                 serviceScope.launch {
                     activeWorkoutManager.restoreIfNeeded()
                     activeWorkoutManager.adjustRestTimer(REST_STEP_SECONDS)
                 }
+                return START_STICKY
             }
 
             ACTION_REST_SKIP -> {
-                promoteToForeground()
+                if (!promoteToForeground()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 ensureObserversStarted()
                 serviceScope.launch {
                     activeWorkoutManager.restoreIfNeeded()
                     activeWorkoutManager.skipRestTimer()
                 }
+                return START_STICKY
             }
 
             else -> {
-                promoteToForeground()
+                if (!promoteToForeground()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 val snapshot = activeWorkoutManager.state.value
                 if (snapshot.isRestored && snapshot.workout == null) {
                     stopForegroundAndSelf()
                     return START_NOT_STICKY
                 }
                 ensureObserversStarted()
+                if (!snapshot.isRestored) {
+                    serviceScope.launch {
+                        activeWorkoutManager.restoreIfNeeded()
+                        if (activeWorkoutManager.state.value.workout == null) {
+                            stopForegroundAndSelf()
+                        }
+                    }
+                }
+                return START_STICKY
             }
         }
-
-        return START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -102,26 +122,55 @@ class ActiveWorkoutService : Service() {
         super.onDestroy()
     }
 
-    private fun promoteToForeground() {
+    private fun promoteToForeground(): Boolean {
         val current = activeWorkoutManager.state.value
         val notification =
             notificationFactory.buildOngoingNotification(
                 workout = current.workout,
                 restTimer = current.restTimer
             )
+        return startForegroundSafely(notification)
+    }
+
+    private fun startForegroundSafely(notification: Notification): Boolean {
         val foregroundType =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             } else {
                 0
             }
-        ServiceCompat.startForeground(
-            this,
-            WorkoutNotificationFactory.WORKOUT_NOTIFICATION_ID,
-            notification,
-            foregroundType
-        )
-        isForegroundStarted = true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    WorkoutNotificationFactory.WORKOUT_NOTIFICATION_ID,
+                    notification,
+                    foregroundType
+                )
+                isForegroundStarted = true
+                true
+            } catch (_: ForegroundServiceStartNotAllowedException) {
+                isForegroundStarted = false
+                false
+            } catch (_: IllegalStateException) {
+                isForegroundStarted = false
+                false
+            }
+        } else {
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    WorkoutNotificationFactory.WORKOUT_NOTIFICATION_ID,
+                    notification,
+                    foregroundType
+                )
+                isForegroundStarted = true
+                true
+            } catch (_: IllegalStateException) {
+                isForegroundStarted = false
+                false
+            }
+        }
     }
 
     private fun ensureObserversStarted() {
@@ -159,18 +208,7 @@ class ActiveWorkoutService : Service() {
     ) {
         if (!isForegroundStarted) return
         val notification = notificationFactory.buildOngoingNotification(workout, restTimer)
-        val foregroundType =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            } else {
-                0
-            }
-        ServiceCompat.startForeground(
-            this,
-            WorkoutNotificationFactory.WORKOUT_NOTIFICATION_ID,
-            notification,
-            foregroundType
-        )
+        startForegroundSafely(notification)
     }
 
     private fun syncRestWatcher(restTimer: RestTimerState?) {

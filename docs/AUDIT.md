@@ -17,8 +17,9 @@
 
 ### Medio
 
-#### M1. El servicio de notificación no se reinicia después de que Android mate el proceso
+#### [RESUELTO] M1. El servicio de notificación no se reinicia después de que Android mate el proceso
 
+- **Estado:** Resuelto — `ActiveWorkoutService` devuelve `START_STICKY`, restaura el estado de Room/DataStore si `isRestored` es falso al recrearse y protege `startForeground` frente a `ForegroundServiceStartNotAllowedException`/`IllegalStateException`. Además, `RestTimerAlarmReceiver` llama a `ActiveWorkoutManager.onRestAlarmReceived(...)`, que conserva el temporizador vencido al restaurar para emitir el aviso y re-sincronizar la notificación persistente aprovechando la exención de alarma exacta en segundo plano. Cubierto en `ActiveWorkoutManagerTest` (con y sin descanso activo).
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/feature/workout/service/ActiveWorkoutService.kt:77-89`; recuperación de alarma en `app/src/main/java/com/davidguijo/ferro/feature/workout/ActiveWorkoutManager.kt:183-199`.
 - **Qué falla:** el servicio devuelve `START_NOT_STICKY`. Al recuperar una alarma, `restoreIfNeeded()` vuelve a cargar el entreno y la alarma de descanso, pero no vuelve a iniciar el servicio ni a publicar la notificación de sesión.
 - **Escenario concreto:** el entreno queda minimizado, el proceso es reclamado y el siguiente descanso despierta el receptor. La alerta de ese descanso puede emitirse, pero el cronómetro/notificación persistente no reaparece mientras la app siga en segundo plano. Solo se resincroniza cuando `MainActivity.onStart()` vuelve a ejecutarse.
@@ -95,7 +96,7 @@
 ## Recomendación antes del uso diario
 
 1. ~~Corregir A1 y verificar con una prueba de muerte/restauración del proceso mientras hay una edición pendiente.~~ *(Resuelto)*
-2. Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.
+2. ~~Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.~~ *(Resuelto)*
 3. Hacer atómica o recuperable la generación de récords (M2) y fijar explícitamente la política 1RM de más de 12 repeticiones (M3).
 4. Acordar si las fotos forman parte del backup completo (M5) y añadir pruebas de alarma/notificación en dispositivo (M6).
 

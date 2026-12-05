@@ -113,7 +113,7 @@ constructor(
     }
 
     /** Recupera un entreno `IN_PROGRESS` desde Room y el descanso desde DataStore tras arrancar el proceso. */
-    suspend fun restoreIfNeeded() {
+    suspend fun restoreIfNeeded(preserveExpiredRestTimer: Boolean = false) {
         if (_state.value.isRestored) return
         restoreMutex.withLock {
             if (_state.value.isRestored) return
@@ -145,11 +145,10 @@ constructor(
             val previousMap = buildPreviousMap(restoredWorkout, historyEntries)
 
             val savedTimer = activeRestTimerStore.load()
+            val isSavedTimerValid = savedTimer != null && savedTimer.workoutId == restoredWorkout.workout.id
+            val isSavedTimerActive = isSavedTimerValid && !RestTimer.isFinished(savedTimer, clock)
             val restoredTimer =
-                if (savedTimer != null &&
-                    savedTimer.workoutId == restoredWorkout.workout.id &&
-                    !RestTimer.isFinished(savedTimer, clock)
-                ) {
+                if (isSavedTimerActive || (isSavedTimerValid && preserveExpiredRestTimer)) {
                     savedTimer
                 } else {
                     if (savedTimer != null) {
@@ -169,13 +168,31 @@ constructor(
                 )
             }
 
-            if (restoredTimer != null) {
+            if (restoredTimer != null && !RestTimer.isFinished(restoredTimer, clock)) {
                 notificationController.scheduleRestAlarm(
                     workoutId = restoredWorkout.workout.id,
                     workoutName = restoredWorkout.workout.name,
                     endAtMillis = restoredTimer.endAtMillis
                 )
             }
+        }
+    }
+
+    /**
+     * Gestiona el despertar por alarma de descanso tras posible muerte del proceso:
+     * restaura el entreno conservando el temporizador vencido para disparar el aviso y
+     * re-sincroniza la notificación persistente del servicio en primer plano.
+     */
+    suspend fun onRestAlarmReceived(expectedEndAtMillis: Long?) {
+        restoreIfNeeded(preserveExpiredRestTimer = true)
+        val beforeEventId = _state.value.lastCompletedRestEventId
+        onRestTimerExpired(
+            expectedEndAtMillis = expectedEndAtMillis,
+            fromBackgroundReceiver = true
+        )
+        val after = _state.value
+        if (after.workout != null && after.lastCompletedRestEventId == beforeEventId) {
+            notificationController.syncWorkoutNotification(after.workout, after.restTimer)
         }
     }
 
@@ -852,7 +869,7 @@ constructor(
                 )
             }
             val workoutAfter = _state.value.workout
-            if (workoutAfter != null && (!fromBackgroundReceiver || screenVisibleSnapshot)) {
+            if (workoutAfter != null) {
                 notificationController.syncWorkoutNotification(workoutAfter, restTimer = null)
             }
         }

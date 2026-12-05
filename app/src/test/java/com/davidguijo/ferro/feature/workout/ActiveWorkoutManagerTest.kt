@@ -423,6 +423,74 @@ class ActiveWorkoutManagerTest {
         assertTrue(persistedSet.completed)
     }
 
+    @Test
+    fun `tras muerte del proceso la alarma de descanso dispara aviso y resincroniza la notificacion`() =
+        runTest(UnconfinedTestDispatcher()) {
+            seedSampleExercisesAndHistory()
+            val routine = insertSampleRoutine()
+
+            val manager1 = createManager(backgroundScope)
+            val started = manager1.startFromRoutine(routine.routine.id)!!
+            val rowWeId = started.exercises[1].workoutExercise.id
+            val rowSetId = started.exercises[1].sets[0].id
+            manager1.toggleSetCompleted(rowWeId, rowSetId)
+            val restEndMillis = manager1.state.value.restTimer!!.endAtMillis
+
+            // Muere el proceso y vence el descanso antes de despertar el receptor de alarma
+            clock.advanceMillis(121_000L)
+
+            val freshController = FakeWorkoutNotificationController()
+            val manager2 =
+                ActiveWorkoutManager(
+                    workoutRepository = workoutRepository,
+                    routineRepository = routineRepository,
+                    personalRecordRepository = personalRecordRepository,
+                    settingsRepository = settingsRepository,
+                    activeRestTimerStore = restTimerStore,
+                    notificationController = freshController,
+                    clock = clock,
+                    scope = backgroundScope
+                )
+
+            manager2.onRestAlarmReceived(expectedEndAtMillis = restEndMillis)
+
+            assertNotNull(manager2.state.value.workout)
+            assertNull(manager2.state.value.restTimer)
+            assertNull(restTimerStore.stored)
+            assertEquals(1, freshController.notifyRestFinishedCount)
+            assertEquals(1, freshController.syncNotificationCount)
+            assertNull(freshController.lastSyncedRestTimer)
+        }
+
+    @Test
+    fun `tras muerte del proceso sin descanso activo al reabrir se restaura y sincroniza la notificacion`() =
+        runTest(UnconfinedTestDispatcher()) {
+            seedSampleExercisesAndHistory()
+            val manager1 = createManager(backgroundScope)
+            manager1.startEmptyWorkout("Fuerza")
+
+            val freshController = FakeWorkoutNotificationController()
+            val manager2 =
+                ActiveWorkoutManager(
+                    workoutRepository = workoutRepository,
+                    routineRepository = routineRepository,
+                    personalRecordRepository = personalRecordRepository,
+                    settingsRepository = settingsRepository,
+                    activeRestTimerStore = restTimerStore,
+                    notificationController = freshController,
+                    clock = clock,
+                    scope = backgroundScope
+                )
+
+            manager2.restoreIfNeeded()
+            manager2.syncNotificationForForeground()
+
+            assertNotNull(manager2.state.value.workout)
+            assertNull(manager2.state.value.restTimer)
+            assertEquals(1, freshController.syncNotificationCount)
+            assertNull(freshController.lastSyncedRestTimer)
+        }
+
     private fun createManager(
         scope: CoroutineScope,
         repo: WorkoutRepository = workoutRepository
@@ -647,8 +715,14 @@ class ActiveWorkoutManagerTest {
     private class FakeWorkoutNotificationController : WorkoutNotificationController {
         var scheduledAlarmsCount = 0
         var stoppedWorkoutNotificationCount = 0
+        var syncNotificationCount = 0
+        var notifyRestFinishedCount = 0
+        var lastSyncedRestTimer: RestTimerState? = null
 
-        override fun syncWorkoutNotification(workout: WorkoutWithExercises, restTimer: RestTimerState?) = Unit
+        override fun syncWorkoutNotification(workout: WorkoutWithExercises, restTimer: RestTimerState?) {
+            syncNotificationCount += 1
+            lastSyncedRestTimer = restTimer
+        }
 
         override fun stopWorkoutNotification() {
             stoppedWorkoutNotificationCount += 1
@@ -660,7 +734,9 @@ class ActiveWorkoutManagerTest {
 
         override fun cancelRestAlarm() = Unit
 
-        override fun notifyRestFinished(workoutName: String, settings: Settings, isWorkoutScreenVisible: Boolean) = Unit
+        override fun notifyRestFinished(workoutName: String, settings: Settings, isWorkoutScreenVisible: Boolean) {
+            notifyRestFinishedCount += 1
+        }
 
         override fun cancelRestFinishedNotification() = Unit
 
