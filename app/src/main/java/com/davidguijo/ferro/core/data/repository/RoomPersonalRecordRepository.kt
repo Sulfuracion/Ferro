@@ -84,6 +84,29 @@ constructor(
     override suspend fun evaluateAndSaveRecordsForCompletedWorkout(
         completedWorkout: WorkoutWithExercises
     ): List<BrokenRecord> {
+        val brokenRecords = detectBrokenRecords(completedWorkout)
+        if (brokenRecords.isNotEmpty()) {
+            personalRecordDao.upsertAll(brokenRecords.map { it.record.toEntity() })
+        }
+        return brokenRecords
+    }
+
+    override suspend fun saveCompletedWorkoutAndRecords(completedWorkout: WorkoutWithExercises): List<BrokenRecord> {
+        val brokenRecords = detectBrokenRecords(completedWorkout)
+        val workoutEntity = completedWorkout.workout.toEntity()
+        val exerciseEntities = completedWorkout.exercises.map { it.workoutExercise.toEntity() }
+        val setEntities = completedWorkout.exercises.flatMap { exercise -> exercise.sets.map { it.toEntity() } }
+        val recordEntities = brokenRecords.map { it.record.toEntity() }
+        workoutDao.saveCompletedWorkoutWithRecords(
+            workout = workoutEntity,
+            exercises = exerciseEntities,
+            sets = setEntities,
+            records = recordEntities
+        )
+        return brokenRecords
+    }
+
+    private suspend fun detectBrokenRecords(completedWorkout: WorkoutWithExercises): List<BrokenRecord> {
         val exerciseIds =
             completedWorkout.exercises
                 .map { it.workoutExercise.exerciseId }
@@ -108,18 +131,12 @@ constructor(
         }
 
         val achievedAt = completedWorkout.workout.endedAt ?: clock.millis()
-        val brokenRecords =
-            Records.detectNewRecordsForWorkout(
-                completedWorkout = completedWorkout,
-                trackingTypesByExerciseId = trackingTypesById,
-                historicalSetsByExerciseId = historicalSetsById,
-                achievedAtMillis = achievedAt
-            )
-
-        if (brokenRecords.isNotEmpty()) {
-            personalRecordDao.upsertAll(brokenRecords.map { it.record.toEntity() })
-        }
-        return brokenRecords
+        return Records.detectNewRecordsForWorkout(
+            completedWorkout = completedWorkout,
+            trackingTypesByExerciseId = trackingTypesById,
+            historicalSetsByExerciseId = historicalSetsById,
+            achievedAtMillis = achievedAt
+        )
     }
 
     override suspend fun recalculateRecords(exerciseIds: Set<String>) {

@@ -33,6 +33,12 @@ interface PersonalRecordRepository {
     suspend fun evaluateAndSaveRecordsForCompletedWorkout(completedWorkout: WorkoutWithExercises): List<BrokenRecord>
 
     /**
+     * Guarda de forma atómica el entreno finalizado junto con sus récords personales detectados
+     * en una única transacción de base de datos.
+     */
+    suspend fun saveCompletedWorkoutAndRecords(completedWorkout: WorkoutWithExercises): List<BrokenRecord>
+
+    /**
      * Función reutilizable para recalcular desde cero los récords personales de los ejercicios
      * indicados ([exerciseIds]), o de toda la base de datos si [exerciseIds] está vacío, cuando
      * se edite o borre un entreno pasado.

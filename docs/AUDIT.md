@@ -25,8 +25,9 @@
 - **Escenario concreto:** el entreno queda minimizado, el proceso es reclamado y el siguiente descanso despierta el receptor. La alerta de ese descanso puede emitirse, pero el cronómetro/notificación persistente no reaparece mientras la app siga en segundo plano. Solo se resincroniza cuando `MainActivity.onStart()` vuelve a ejecutarse.
 - **Arreglo propuesto:** definir una recuperación del servicio compatible con las restricciones de inicio en segundo plano de Android: restaurar estado antes de publicar la notificación, y volver a iniciar/sincronizar el servicio desde los puntos de entrada permitidos. Probar muerte del proceso y reapertura tanto con descanso activo como sin descanso.
 
-#### M2. Finalizar entreno y guardar récords no es una operación atómica
+#### [RESUELTO] M2. Finalizar entreno y guardar récords no es una operación atómica
 
+- **Estado:** Resuelto — Se añadió `WorkoutDao.saveCompletedWorkoutWithRecords(...)` anotado con `@Transaction` y `PersonalRecordRepository.saveCompletedWorkoutAndRecords(...)`, que detecta los récords batidos y persiste en una única transacción de Room tanto la sesión `COMPLETED` (con ejercicios y series) como sus `personal_records`. `ActiveWorkoutManager.finishWorkout` usa ahora esta operación atómica; cubierto con prueba de rollback transaccional en `ActiveWorkoutManagerTest`.
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/feature/workout/ActiveWorkoutManager.kt:875-902`.
 - **Qué falla:** primero se guarda el entreno completado y luego, en otra llamada, se calculan y persisten los récords. Si el proceso cae entre ambas operaciones, queda una sesión completada sin sus récords; no se observa un recálculo automático de récords al arrancar.
 - **Escenario concreto:** el usuario termina una sesión con un nuevo máximo; Room confirma la sesión y Android mata el proceso antes de `evaluateAndSaveRecordsForCompletedWorkout`. El historial conserva la sesión, pero el resumen o progreso no registra el récord hasta que haya otra operación que lo recalcule.
@@ -97,7 +98,7 @@
 
 1. ~~Corregir A1 y verificar con una prueba de muerte/restauración del proceso mientras hay una edición pendiente.~~ *(Resuelto)*
 2. ~~Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.~~ *(Resuelto)*
-3. Hacer atómica o recuperable la generación de récords (M2) y fijar explícitamente la política 1RM de más de 12 repeticiones (M3).
+3. ~~Hacer atómica o recuperable la generación de récords (M2)~~ *(Resuelto)* y fijar explícitamente la política 1RM de más de 12 repeticiones (M3).
 4. Acordar si las fotos forman parte del backup completo (M5) y añadir pruebas de alarma/notificación en dispositivo (M6).
 
 La tarea `./gradlew check assembleDebug` terminó correctamente (`BUILD SUCCESSFUL`). Gradle informó que los tests unitarios estaban `UP-TO-DATE`; por tanto, la ejecución no volvió a ejecutar las clases de test ya cacheadas. No se ejecutó una prueba instrumentada en dispositivo.

@@ -5,6 +5,8 @@ import androidx.lifecycle.SavedStateHandle
 import com.davidguijo.ferro.core.data.local.ExerciseDaoTest
 import com.davidguijo.ferro.core.data.local.FerroDatabase
 import com.davidguijo.ferro.core.data.local.createInMemoryFerroDatabase
+import com.davidguijo.ferro.core.data.local.entity.PersonalRecordEntity
+import com.davidguijo.ferro.core.data.mapper.toEntity
 import com.davidguijo.ferro.core.data.repository.RoomExerciseRepository
 import com.davidguijo.ferro.core.data.repository.RoomPersonalRecordRepository
 import com.davidguijo.ferro.core.data.repository.RoomRoutineRepository
@@ -14,6 +16,7 @@ import com.davidguijo.ferro.core.domain.RestTimer
 import com.davidguijo.ferro.core.domain.RestTimerState
 import com.davidguijo.ferro.core.domain.WeightUnit
 import com.davidguijo.ferro.core.domain.model.AppLanguage
+import com.davidguijo.ferro.core.domain.model.RecordType
 import com.davidguijo.ferro.core.domain.model.Routine
 import com.davidguijo.ferro.core.domain.model.RoutineExercise
 import com.davidguijo.ferro.core.domain.model.RoutineExerciseWithSets
@@ -489,6 +492,53 @@ class ActiveWorkoutManagerTest {
             assertNull(manager2.state.value.restTimer)
             assertEquals(1, freshController.syncNotificationCount)
             assertNull(freshController.lastSyncedRestTimer)
+        }
+
+    @Test
+    fun `saveCompletedWorkoutWithRecords revierte toda la transaccion si falla la insercion de records`() =
+        runTest(UnconfinedTestDispatcher()) {
+            seedSampleExercisesAndHistory()
+            val routine = insertSampleRoutine()
+            val manager = createManager(backgroundScope)
+            val started = manager.startFromRoutine(routine.routine.id)!!
+            val benchWeId = started.exercises[0].workoutExercise.id
+            val benchSetId = started.exercises[0].sets[0].id
+            manager.updateSetValues(benchWeId, benchSetId, weightKg = 130.0, updateWeight = true)
+            manager.toggleSetCompleted(benchWeId, benchSetId)
+
+            val inProgressBefore = workoutRepository.getWorkoutWithExercises(started.workout.id)!!
+            val invalidRecord =
+                PersonalRecordEntity(
+                    id = "pr-broken-fk",
+                    exerciseId = "ex-bench",
+                    recordType = RecordType.MAX_WEIGHT,
+                    value = 130.0,
+                    workoutSetId = "non-existent-set-id",
+                    achievedAt = clock.millis(),
+                    createdAt = clock.millis(),
+                    updatedAt = clock.millis()
+                )
+
+            var caughtFailure = false
+            try {
+                database.workoutDao().saveCompletedWorkoutWithRecords(
+                    workout =
+                        inProgressBefore.workout
+                            .copy(status = WorkoutStatus.COMPLETED, endedAt = clock.millis())
+                            .toEntity(),
+                    exercises = inProgressBefore.exercises.map { it.workoutExercise.toEntity() },
+                    sets = inProgressBefore.exercises.flatMap { ex -> ex.sets.map { it.toEntity() } },
+                    records = listOf(invalidRecord)
+                )
+            } catch (_: Throwable) {
+                caughtFailure = true
+            }
+
+            assertTrue(caughtFailure)
+            val reloaded = workoutRepository.getWorkoutWithExercises(started.workout.id)
+            assertEquals(WorkoutStatus.IN_PROGRESS, reloaded?.workout?.status)
+            assertNull(reloaded?.workout?.endedAt)
+            assertTrue(personalRecordRepository.getRecordsForWorkout(started.workout.id).isEmpty())
         }
 
     private fun createManager(

@@ -5,6 +5,7 @@ import androidx.room3.Dao
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Upsert
+import com.davidguijo.ferro.core.data.local.entity.PersonalRecordEntity
 import com.davidguijo.ferro.core.data.local.entity.WorkoutEntity
 import com.davidguijo.ferro.core.data.local.entity.WorkoutExerciseEntity
 import com.davidguijo.ferro.core.data.local.entity.WorkoutSetEntity
@@ -441,6 +442,26 @@ internal interface WorkoutDao {
         }
         if (sets.isNotEmpty()) {
             upsertWorkoutSets(sets)
+        }
+    }
+
+    @Upsert
+    suspend fun upsertPersonalRecords(records: List<PersonalRecordEntity>)
+
+    /**
+     * Guarda en una única transacción el entreno finalizado (`COMPLETED`) junto con los récords
+     * personales detectados para evitar sesiones completadas sin sus récords tras una caída.
+     */
+    @Transaction
+    suspend fun saveCompletedWorkoutWithRecords(
+        workout: WorkoutEntity,
+        exercises: List<WorkoutExerciseEntity>,
+        sets: List<WorkoutSetEntity>,
+        records: List<PersonalRecordEntity>
+    ) {
+        saveWorkoutWithExercises(workout = workout, exercises = exercises, sets = sets)
+        if (records.isNotEmpty()) {
+            upsertPersonalRecords(records)
         }
     }
 }

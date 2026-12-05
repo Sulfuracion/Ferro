@@ -896,8 +896,7 @@ constructor(
                 targetPlaceholdersBySetId = current.targetPlaceholdersBySetId,
                 endedAtMillis = now
             )
-        workoutRepository.saveWorkoutWithExercises(completed)
-        personalRecordRepository.evaluateAndSaveRecordsForCompletedWorkout(completed)
+        personalRecordRepository.saveCompletedWorkoutAndRecords(completed)
         clearRestAndNotificationsLocked()
         lastSessionsByWorkoutExerciseId = emptyMap()
         _state.update {
