@@ -180,6 +180,7 @@
     <string name="routine_set_summary_weight_reps">%1$s × %2$s</string>
     <string name="routine_set_summary_duration_s">%1$d s</string>
     <string name="routine_set_summary_distance_duration">%1$s m · %2$d s</string>
+    <string name="routine_set_summary_empty">—</string>
 
     <string name="routine_editor_create_title">New routine</string>
     <string name="routine_editor_edit_title">Edit routine</string>
@@ -377,6 +378,8 @@
     <string name="session_detail_rpe_badge">RPE %1$s</string>
     <string name="session_detail_set_incomplete">Not completed</string>
     <string name="session_detail_completed_cd">Set completed</string>
+    <string name="session_edit_unit_seconds">s</string>
+    <string name="session_edit_unit_meters">m</string>
 
     <string name="calendar_title">Calendar</string>
     <string name="calendar_prev_month_cd">Previous month</string>

@@ -67,8 +67,9 @@
 
 ### Bajo
 
-#### B1. Hay texto visible escrito directamente en la pantalla de edición del historial
+#### [RESUELTO] B1. Hay texto visible escrito directamente en la pantalla de edición del historial
 
+- **Estado:** Resuelto — Se sustituyeron los textos literales `"Reps"`, `"s"`, `"m"`, `"RPE"` en `SessionDetailScreen` y `"—"` en `RoutineUiFormatting` por recursos localizados en `values/strings.xml` y `values-en/strings.xml` (`active_set_col_reps`, `active_set_col_rpe`, `session_edit_unit_seconds`, `session_edit_unit_meters`, `routine_set_summary_empty`).
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/feature/history/SessionDetailScreen.kt:906, 918, 930, 942, 951, 963`; también `app/src/main/java/com/davidguijo/ferro/feature/routines/RoutineUiFormatting.kt:122`.
 - **Qué falla:** los labels `Reps`, `s`, `m`, `RPE` y el guion usado como estado vacío se escriben directamente en Kotlin y no desde recursos. Aunque varias sean abreviaturas comunes, esto incumple la regla de recursos localizados y dificulta futuros ajustes de accesibilidad/idioma.
 - **Escenario concreto:** una corrección terminológica o de accesibilidad debe cambiarse en código y no puede variar por configuración regional.

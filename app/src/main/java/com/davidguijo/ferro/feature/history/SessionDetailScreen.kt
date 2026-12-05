@@ -903,7 +903,7 @@ private fun EditSetRow(
                 OutlinedTextField(
                     value = set.repsText,
                     onValueChange = onRepsChange,
-                    label = { Text("Reps", maxLines = 1) },
+                    label = { Text(stringResource(R.string.active_set_col_reps), maxLines = 1) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(0.85f),
@@ -915,7 +915,7 @@ private fun EditSetRow(
                 OutlinedTextField(
                     value = set.repsText,
                     onValueChange = onRepsChange,
-                    label = { Text("Reps", maxLines = 1) },
+                    label = { Text(stringResource(R.string.active_set_col_reps), maxLines = 1) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1.85f),
@@ -927,7 +927,7 @@ private fun EditSetRow(
                 OutlinedTextField(
                     value = set.durationText,
                     onValueChange = onDurationChange,
-                    label = { Text("s", maxLines = 1) },
+                    label = { Text(stringResource(R.string.session_edit_unit_seconds), maxLines = 1) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1.85f),
@@ -939,7 +939,7 @@ private fun EditSetRow(
                 OutlinedTextField(
                     value = set.distanceText,
                     onValueChange = onDistanceChange,
-                    label = { Text("m", maxLines = 1) },
+                    label = { Text(stringResource(R.string.session_edit_unit_meters), maxLines = 1) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f),
@@ -948,7 +948,7 @@ private fun EditSetRow(
                 OutlinedTextField(
                     value = set.durationText,
                     onValueChange = onDurationChange,
-                    label = { Text("s", maxLines = 1) },
+                    label = { Text(stringResource(R.string.session_edit_unit_seconds), maxLines = 1) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(0.85f),
@@ -960,7 +960,7 @@ private fun EditSetRow(
         OutlinedTextField(
             value = set.rpeText,
             onValueChange = onRpeChange,
-            label = { Text("RPE", maxLines = 1) },
+            label = { Text(stringResource(R.string.active_set_col_rpe), maxLines = 1) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(0.75f),

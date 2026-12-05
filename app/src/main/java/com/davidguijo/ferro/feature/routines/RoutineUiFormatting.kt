@@ -119,6 +119,6 @@ internal fun formatSetTargetSummary(
 
         repsText != null -> repsText
 
-        else -> "—"
+        else -> stringResource(R.string.routine_set_summary_empty)
     }
 }
