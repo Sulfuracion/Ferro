@@ -117,7 +117,7 @@ Todas las rutas son objetos o clases `@Serializable` bajo `com.davidguijo.ferro`
 - Idioma, unidades, tema, descanso por defecto, inicio de semana.
 
 ### Copia de seguridad
-- Exportar e importar JSON completo.
+- Exportar e importar JSON completo de datos estructurados (entrenos, rutinas, ejercicios, récords, medidas y ajustes; excluye los archivos multimedia de fotos de progreso en `filesDir/photos`).
 - Exportar CSV de entrenos.
 
 ### Fuera de la v1

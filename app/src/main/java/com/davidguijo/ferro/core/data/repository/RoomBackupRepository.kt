@@ -36,7 +36,8 @@ internal constructor(
     private val personalRecordRepository: PersonalRecordRepository,
     private val safetyBackupDir: File,
     private val appVersionProvider: () -> String,
-    private val clock: Clock
+    private val clock: Clock,
+    private val photosDir: File = File(safetyBackupDir.parentFile ?: safetyBackupDir, PHOTOS_DIR_NAME)
 ) : BackupRepository {
     @Inject
     constructor(
@@ -55,7 +56,8 @@ internal constructor(
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: FerroBackupDocumentDto.DEFAULT_APP_VERSION
         },
-        clock = clock
+        clock = clock,
+        photosDir = File(context.filesDir, PHOTOS_DIR_NAME)
     )
 
     override suspend fun captureSnapshot(): BackupSnapshot = withContext(Dispatchers.IO) {
@@ -82,7 +84,7 @@ internal constructor(
 
     override suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val snapshot = captureSnapshot()
-        val encoded = FerroBackupJsonCodec.encode(snapshot)
+        val encoded = FerroBackupJsonCodec.encode(snapshot.copy(progressPhotos = emptyList()))
         settingsRepository.setLastBackupAtMillis(snapshot.exportedAtMillis)
         encoded
     }
@@ -292,13 +294,15 @@ internal constructor(
 
         val validMeasurementIds = incoming.bodyMeasurements.map { it.id }.toSet() + existingMeasurementIds
         val sanitizedPhotos =
-            incoming.progressPhotos.map { photo ->
-                if (photo.measurementId != null && photo.measurementId !in validMeasurementIds) {
-                    photo.copy(measurementId = null)
-                } else {
-                    photo
+            incoming.progressPhotos
+                .filter { photo -> hasValidLocalPhotoFile(photo.fileName) }
+                .map { photo ->
+                    if (photo.measurementId != null && photo.measurementId !in validMeasurementIds) {
+                        photo.copy(measurementId = null)
+                    } else {
+                        photo
+                    }
                 }
-            }
 
         return incoming.copy(
             routines = sanitizedRoutines,
@@ -324,8 +328,18 @@ internal constructor(
         measurementsCount = snapshot.bodyMeasurements.size
     )
 
+    private fun hasValidLocalPhotoFile(fileName: String): Boolean {
+        if (fileName.isBlank() || fileName.contains('/') || fileName.contains('\\') || fileName.contains("..")) {
+            return false
+        }
+        val canonicalParent = runCatching { photosDir.canonicalFile }.getOrNull() ?: return false
+        val canonicalFile = runCatching { File(photosDir, fileName).canonicalFile }.getOrNull() ?: return false
+        return canonicalFile.parentFile == canonicalParent && canonicalFile.isFile
+    }
+
     companion object {
         const val SAFETY_BACKUPS_DIR_NAME = "backups"
+        private const val PHOTOS_DIR_NAME = "photos"
         private const val MAX_SAFETY_BACKUPS = 5
     }
 }

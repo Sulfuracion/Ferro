@@ -3,6 +3,7 @@ package com.davidguijo.ferro.feature.backup
 import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.cash.turbine.test
+import com.davidguijo.ferro.core.data.backup.FerroBackupJsonCodec
 import com.davidguijo.ferro.core.data.local.FerroDatabase
 import com.davidguijo.ferro.core.data.local.createInMemoryFerroDatabase
 import com.davidguijo.ferro.core.data.repository.DataStoreSettingsRepository
@@ -168,7 +169,7 @@ class BackupRepositoryAndViewModelTest {
             assertEquals(snapshotBeforeExport.workoutSets, importedSnapshot.workoutSets)
             assertEquals(snapshotBeforeExport.personalRecords, importedSnapshot.personalRecords)
             assertEquals(snapshotBeforeExport.bodyMeasurements, importedSnapshot.bodyMeasurements)
-            assertEquals(snapshotBeforeExport.progressPhotos, importedSnapshot.progressPhotos)
+            assertTrue(importedSnapshot.progressPhotos.isEmpty())
             assertEquals(
                 snapshotBeforeExport.settings.copy(lastBackupAtMillis = fixedClock.millis()),
                 importedSnapshot.settings
@@ -481,6 +482,81 @@ class BackupRepositoryAndViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `exportJson excluye fotos y al importar omite filas huerfanas o rutas inseguras`() = runTest(testDispatcher) {
+        val sourceSettings = createSettingsRepository("photos_src", backgroundScope)
+        val sourceBackupRepo =
+            createBackupRepository(sourceDb, sourceSettings, tempFolder.newFolder("photos_src_backups"))
+        populateFullDataset(sourceDb, sourceSettings)
+
+        val exportedJson = sourceBackupRepo.exportJson()
+        val decodedExport = FerroBackupJsonCodec.decodeAndValidate(exportedJson).getOrThrow()
+        assertTrue(decodedExport.snapshot.progressPhotos.isEmpty())
+
+        val targetSettings = createSettingsRepository("photos_dst", backgroundScope)
+        val targetPhotosDir = tempFolder.newFolder("photos_dst_files")
+        File(targetPhotosDir, "existing.jpg").writeBytes(byteArrayOf(1, 2, 3))
+
+        val prRepo =
+            RoomPersonalRecordRepository(
+                personalRecordDao = targetDb.personalRecordDao(),
+                workoutDao = targetDb.workoutDao(),
+                exerciseDao = targetDb.exerciseDao(),
+                clock = fixedClock
+            )
+        val targetBackupRepo =
+            RoomBackupRepository(
+                backupDao = targetDb.backupDao(),
+                settingsRepository = targetSettings,
+                personalRecordRepository = prRepo,
+                safetyBackupDir = tempFolder.newFolder("photos_dst_backups"),
+                appVersionProvider = { "0.1.0" },
+                clock = fixedClock,
+                photosDir = targetPhotosDir
+            )
+
+        val snapshotWithPhotos =
+            sourceBackupRepo.captureSnapshot().copy(
+                progressPhotos =
+                    listOf(
+                        ProgressPhoto(
+                            id = "p-valid",
+                            takenAt = 10_000L,
+                            fileName = "existing.jpg",
+                            pose = "front",
+                            measurementId = "bm-1",
+                            createdAt = 10_000L,
+                            updatedAt = 10_000L
+                        ),
+                        ProgressPhoto(
+                            id = "p-missing",
+                            takenAt = 11_000L,
+                            fileName = "missing.jpg",
+                            pose = "side",
+                            measurementId = "bm-1",
+                            createdAt = 11_000L,
+                            updatedAt = 11_000L
+                        ),
+                        ProgressPhoto(
+                            id = "p-traversal",
+                            takenAt = 12_000L,
+                            fileName = "../escape.jpg",
+                            pose = "back",
+                            measurementId = "bm-1",
+                            createdAt = 12_000L,
+                            updatedAt = 12_000L
+                        )
+                    )
+            )
+        val legacyJsonWithPhotos = FerroBackupJsonCodec.encode(snapshotWithPhotos)
+
+        val importResult = targetBackupRepo.importJson(legacyJsonWithPhotos, BackupImportMode.REPLACE_ALL)
+        assertTrue(importResult.isSuccess)
+
+        val imported = targetBackupRepo.captureSnapshot()
+        assertEquals(listOf("p-valid"), imported.progressPhotos.map { it.id })
+    }
 
     private fun createSettingsRepository(name: String, scope: CoroutineScope): DataStoreSettingsRepository {
         val file = File(tempFolder.newFolder(name), "$name.preferences_pb")

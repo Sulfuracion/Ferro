@@ -49,8 +49,9 @@
 - **Escenario concreto:** la app permanece abierta al cambiar de semana. La racha de Entrenar y el resumen “esta semana” pueden seguir mostrando la semana anterior hasta que cambien ajustes/datos o se recree la pantalla.
 - **Arreglo propuesto:** refrescar cálculos al reanudar la pantalla y programar un tick en el próximo límite local relevante (medianoche/inicio de semana), usando el `Clock` inyectado para poder probarlo. Los cálculos actuales sí usan `java.time` y `ZoneId`, por lo que las fronteras de calendario y el cambio horario no presentan un defecto aritmético evidente.
 
-#### M5. La copia JSON no contiene las fotos, pese a que la SPEC la llama completa
+#### [RESUELTO] M5. La copia JSON no contiene las fotos, pese a que la SPEC la llama completa
 
+- **Estado:** Resuelto — Se actualizó `docs/SPEC.md` para explicitar que la copia JSON exporta todos los datos estructurados y excluye los archivos multimedia de `filesDir/photos`. En `RoomBackupRepository`, `exportJson()` omite `progressPhotos` al codificar el JSON y `sanitizeForeignKeys()` filtra cualquier entrada de foto entrante cuyo archivo local no exista en `photosDir` (o contenga rutas inseguras), evitando referencias huérfanas. Cubierto en `BackupRepositoryAndViewModelTest`.
 - **Archivo y línea:** `app/src/main/java/com/davidguijo/ferro/core/data/repository/RoomBackupRepository.kt:54-78, 96-155`; DTO de fotos en `app/src/main/java/com/davidguijo/ferro/core/data/backup/FerroBackupJsonCodec.kt:219-228`; aviso visible en `app/src/main/res/values/strings.xml:499`.
 - **Qué falla:** el JSON conserva filas y nombres de archivo de foto, pero no el contenido de `filesDir/photos`. La pantalla informa “Las fotos de progreso no se incluyen en esta versión”, así que la limitación está declarada; aun así, exportar/importar el JSON no restituye las fotos y no cumple literalmente “JSON completo”.
 - **Escenario concreto:** se importa el backup en otro teléfono: aparecen las entradas de foto en la galería, pero sus archivos no existen en el almacenamiento privado y no se pueden mostrar.
@@ -101,6 +102,6 @@
 1. ~~Corregir A1 y verificar con una prueba de muerte/restauración del proceso mientras hay una edición pendiente.~~ *(Resuelto)*
 2. ~~Corregir M1 para que el estado minimizado recupere la notificación/servicio tras una muerte del proceso dentro de las restricciones Android.~~ *(Resuelto)*
 3. ~~Hacer atómica o recuperable la generación de récords (M2)~~ *(Resuelto)* y ~~fijar explícitamente la política 1RM de más de 12 repeticiones (M3)~~ *(Sin cambios por decisión de producto)*.
-4. Acordar si las fotos forman parte del backup completo (M5) y añadir pruebas de alarma/notificación en dispositivo (M6).
+4. ~~Acordar si las fotos forman parte del backup completo (M5)~~ *(Resuelto: excluidas de JSON en SPEC y saneadas al importar)* y añadir pruebas de alarma/notificación en dispositivo (M6).
 
 La tarea `./gradlew check assembleDebug` terminó correctamente (`BUILD SUCCESSFUL`). Gradle informó que los tests unitarios estaban `UP-TO-DATE`; por tanto, la ejecución no volvió a ejecutar las clases de test ya cacheadas. No se ejecutó una prueba instrumentada en dispositivo.
