@@ -50,6 +50,21 @@ internal interface WorkoutDao {
         val lastTrainedAt: Long
     )
 
+    data class ExerciseCompletedSetProjection(
+        val exerciseId: String,
+        val nameEs: String,
+        val nameEn: String,
+        val trackingType: TrackingType,
+        val workoutStartedAt: Long,
+        val workoutEndedAt: Long?,
+        val setType: SetType,
+        val weightKg: Double?,
+        val reps: Int?,
+        val durationS: Int?,
+        val distanceM: Double?,
+        val completed: Boolean
+    )
+
     @Transaction
     @Query("SELECT * FROM workouts WHERE status = :status ORDER BY startedAt DESC LIMIT 1")
     fun observeActiveWorkout(status: WorkoutStatus = WorkoutStatus.IN_PROGRESS): Flow<WorkoutWithExercisesEntity?>
@@ -184,32 +199,68 @@ internal interface WorkoutDao {
             w.startedAt AS startedAt,
             MAX(
                 CASE
-                    WHEN ws.weightKg > 0 AND ws.reps = 1 THEN ws.weightKg
-                    WHEN ws.weightKg > 0 AND ws.reps BETWEEN 2 AND 12 THEN ws.weightKg * (1.0 + ws.reps / 30.0)
+                    WHEN e.trackingType IN (:weightRepsType, :weightedBodyweightType)
+                      AND ws.weightKg > 0 AND ws.reps = 1 THEN ws.weightKg
+                    WHEN e.trackingType IN (:weightRepsType, :weightedBodyweightType)
+                      AND ws.weightKg > 0 AND ws.reps BETWEEN 2 AND 12 THEN ws.weightKg * (1.0 + ws.reps / 30.0)
                     ELSE NULL
                 END
             ) AS estimated1RmKg,
             MAX(
                 CASE
-                    WHEN ws.weightKg > 0 AND ws.reps > 0 THEN ws.weightKg
+                    WHEN e.trackingType IN (:weightRepsType, :weightedBodyweightType, :assistedBodyweightType)
+                      AND ws.weightKg > 0 AND ws.reps > 0 THEN ws.weightKg
                     ELSE NULL
                 END
             ) AS maxWeightKg,
             MAX(
                 CASE
-                    WHEN ws.weightKg > 0 AND ws.reps > 0 THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :weightRepsType
+                      AND ws.weightKg > 0 AND ws.reps > 0
+                    THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :weightedBodyweightType
+                      AND ws.reps > 0
+                      AND :latestBodyWeightKg IS NOT NULL
+                      AND :latestBodyWeightKg > 0
+                    THEN (:latestBodyWeightKg + (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)) * ws.reps
+                    WHEN e.trackingType = :weightedBodyweightType
+                      AND ws.weightKg > 0 AND ws.reps > 0
+                    THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :assistedBodyweightType
+                      AND ws.reps > 0
+                      AND :latestBodyWeightKg IS NOT NULL
+                      AND :latestBodyWeightKg > 0
+                      AND :latestBodyWeightKg > (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)
+                    THEN (:latestBodyWeightKg - (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)) * ws.reps
                     ELSE NULL
                 END
             ) AS bestSetVolumeKg,
             SUM(
                 CASE
-                    WHEN ws.weightKg > 0 AND ws.reps > 0 THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :weightRepsType
+                      AND ws.weightKg > 0 AND ws.reps > 0
+                    THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :weightedBodyweightType
+                      AND ws.reps > 0
+                      AND :latestBodyWeightKg IS NOT NULL
+                      AND :latestBodyWeightKg > 0
+                    THEN (:latestBodyWeightKg + (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)) * ws.reps
+                    WHEN e.trackingType = :weightedBodyweightType
+                      AND ws.weightKg > 0 AND ws.reps > 0
+                    THEN ws.weightKg * ws.reps
+                    WHEN e.trackingType = :assistedBodyweightType
+                      AND ws.reps > 0
+                      AND :latestBodyWeightKg IS NOT NULL
+                      AND :latestBodyWeightKg > 0
+                      AND :latestBodyWeightKg > (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)
+                    THEN (:latestBodyWeightKg - (CASE WHEN ws.weightKg > 0 THEN ws.weightKg ELSE 0.0 END)) * ws.reps
                     ELSE 0.0
                 END
             ) AS sessionVolumeKg
         FROM workout_sets AS ws
         INNER JOIN workout_exercises AS we ON we.id = ws.workoutExerciseId
         INNER JOIN workouts AS w ON w.id = we.workoutId
+        INNER JOIN exercises AS e ON e.id = we.exerciseId
         WHERE we.exerciseId = :exerciseId
           AND w.status = :completedStatus
           AND ws.completed = 1
@@ -222,8 +273,12 @@ internal interface WorkoutDao {
     fun observeExerciseChartMetrics(
         exerciseId: String,
         sinceMillis: Long?,
+        latestBodyWeightKg: Double? = null,
         completedStatus: WorkoutStatus = WorkoutStatus.COMPLETED,
-        warmupType: SetType = SetType.WARMUP
+        warmupType: SetType = SetType.WARMUP,
+        weightRepsType: TrackingType = TrackingType.WEIGHT_REPS,
+        weightedBodyweightType: TrackingType = TrackingType.WEIGHTED_BODYWEIGHT,
+        assistedBodyweightType: TrackingType = TrackingType.ASSISTED_BODYWEIGHT
     ): Flow<List<ExerciseSessionMetricProjection>>
 
     @Query(
@@ -373,6 +428,36 @@ internal interface WorkoutDao {
         completedStatus: WorkoutStatus = WorkoutStatus.COMPLETED,
         warmupType: SetType = SetType.WARMUP
     ): Flow<List<MuscleLastTrainedProjection>>
+
+    @Query(
+        """
+        SELECT
+            e.id AS exerciseId,
+            e.nameEs AS nameEs,
+            e.nameEn AS nameEn,
+            e.trackingType AS trackingType,
+            w.startedAt AS workoutStartedAt,
+            w.endedAt AS workoutEndedAt,
+            ws.setType AS setType,
+            ws.weightKg AS weightKg,
+            ws.reps AS reps,
+            ws.durationS AS durationS,
+            ws.distanceM AS distanceM,
+            ws.completed AS completed
+        FROM workout_sets AS ws
+        INNER JOIN workout_exercises AS we ON we.id = ws.workoutExerciseId
+        INNER JOIN workouts AS w ON w.id = we.workoutId
+        INNER JOIN exercises AS e ON e.id = we.exerciseId
+        WHERE w.status = :completedStatus
+          AND ws.completed = 1
+          AND ws.setType != :warmupType
+        ORDER BY COALESCE(w.endedAt, w.startedAt) DESC
+        """
+    )
+    fun observeCompletedExerciseSets(
+        completedStatus: WorkoutStatus = WorkoutStatus.COMPLETED,
+        warmupType: SetType = SetType.WARMUP
+    ): Flow<List<ExerciseCompletedSetProjection>>
 
     @Upsert
     suspend fun upsertWorkout(workout: WorkoutEntity)

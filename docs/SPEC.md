@@ -56,6 +56,7 @@ Todas las rutas son objetos o clases `@Serializable` bajo `com.davidguijo.ferro`
 
 ### Rutinas
 - Crear, editar, duplicar y borrar; carpetas.
+- Tarjetas de rutina: tocar la tarjeta abre directamente el editor de la rutina; un botón de menú (`ic_more_vert`) abre una hoja inferior con Editar, Duplicar, Mover de carpeta, Subir, Bajar (deshabilitados en los límites) y Borrar (en color `danger` y con confirmación).
 - Ordenar ejercicios; superseries.
 - Notas por rutina y por ejercicio.
 - Series objetivo (tipo, peso, rango de reps); descanso por ejercicio.
@@ -72,7 +73,7 @@ Todas las rutas son objetos o clases `@Serializable` bajo `com.davidguijo.ferro`
 - Cronómetro de sesión; pantalla encendida.
 - Minimizar y reanudar.
 - El entreno en curso se guarda en la base de datos **en cada cambio**, para no perderlo si el sistema cierra la app.
-- Terminar con resumen; descartar con confirmación.
+- Terminar con resumen (si no queda ningún ejercicio al terminar, no se guarda); descartar con confirmación.
 
 #### Aviso de fin de descanso en segundo plano y pantalla apagada
 - **Decisión adoptada:**
@@ -102,8 +103,9 @@ Todas las rutas son objetos o clases `@Serializable` bajo `com.davidguijo.ferro`
 - Calendario mensual; racha semanal.
 
 ### Progreso
-- Gráficas por ejercicio: 1RM estimado, peso máximo, volumen.
-- Volumen semanal.
+- Gráficas por ejercicio (`ExerciseDetailScreen`): 1RM estimado (Epley solo de 1 a 12 repeticiones), peso máximo, mejor serie y volumen de sesión (aplicando las reglas de peso corporal lastrado y asistido); si hay menos de 2 puntos en el rango seleccionado, se muestra un estado vacío claro en lugar de una gráfica con un solo punto.
+- Acceso directo por ejercicio desde la pestaña Progreso: sección «Ejercicios» con campo de búsqueda (normalizado sin tildes ni mayúsculas) y lista de ejercicios con al menos una serie completada que no sea de calentamiento (`WARMUP`), ordenados por actividad más reciente; cada fila muestra nombre, fecha del último entreno y mejor marca según su tipo de registro, y al tocarla navega a `ExerciseDetailRoute(exerciseId)`.
+- Volumen semanal: ventana de hasta 12 semanas; la gráfica empieza en la primera semana con datos dentro de esa ventana (sin semanas vacías iniciales) y conserva las semanas intermedias sin entrenos hasta la semana actual, mientras que el resumen sigue calculando la media sobre las 12 semanas.
 - Series por grupo muscular.
 - Recuperación por grupo muscular (días desde el último entreno de cada grupo).
 

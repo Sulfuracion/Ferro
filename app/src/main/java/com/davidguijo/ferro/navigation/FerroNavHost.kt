@@ -177,16 +177,15 @@ fun FerroNavHost(
                     onCreateRoutine = { navController.navigate(RoutineEditorRoute()) },
                     onEditRoutine = { routineId ->
                         navController.navigate(RoutineEditorRoute(routineId = routineId))
-                    },
-                    onStartWorkout = { routineId ->
-                        navController.navigate(ActiveWorkoutRoute(routineId = routineId)) {
-                            launchSingleTop = true
-                        }
                     }
                 )
             }
             composable<ProgressRoute> {
-                ProgressScreen()
+                ProgressScreen(
+                    onOpenExerciseDetail = { exerciseId ->
+                        navController.navigate(ExerciseDetailRoute(exerciseId))
+                    }
+                )
             }
             composable<ProfileRoute> {
                 ProfileScreen(

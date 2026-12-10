@@ -2,6 +2,7 @@ package com.davidguijo.ferro.core.domain.repository
 
 import androidx.paging.PagingData
 import com.davidguijo.ferro.core.domain.model.ExerciseHistoryEntry
+import com.davidguijo.ferro.core.domain.model.ExerciseProgressSetRow
 import com.davidguijo.ferro.core.domain.model.ExerciseSessionMetricRow
 import com.davidguijo.ferro.core.domain.model.MuscleExerciseSetAggregate
 import com.davidguijo.ferro.core.domain.model.MuscleLastTrainedAggregate
@@ -47,10 +48,17 @@ interface WorkoutRepository {
     suspend fun getExerciseHistory(exerciseId: String, excludeWorkoutId: String? = null): List<ExerciseHistoryEntry>
 
     /** Métricas agregadas en SQL por sesión para las gráficas de [exerciseId]. */
-    fun observeExerciseChartMetrics(exerciseId: String, sinceMillis: Long?): Flow<List<ExerciseSessionMetricRow>>
+    fun observeExerciseChartMetrics(
+        exerciseId: String,
+        sinceMillis: Long?,
+        latestBodyWeightKg: Double? = null
+    ): Flow<List<ExerciseSessionMetricRow>>
 
     /** Mejor peso registrado en SQL para cada número exacto de repeticiones (1..12) en [exerciseId]. */
     fun observeExerciseRepMaxes(exerciseId: String): Flow<List<RepMaxEntry>>
+
+    /** Series completadas (no calentamiento) de entrenos completados para resumir progreso por ejercicio. */
+    fun observeCompletedExerciseSets(): Flow<List<ExerciseProgressSetRow>>
 
     /** Agregados ligeros de volumen y duración por sesión completada desde [sinceMillis]. */
     fun observeCompletedWorkoutAggregatesSince(

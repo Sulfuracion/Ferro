@@ -321,11 +321,13 @@ class WorkoutCalculationsTest {
             )
 
         val discarded =
-            prepareWorkoutForCompletion(
-                workout = workout,
-                incompleteStrategy = IncompleteSetsStrategy.DISCARD_INCOMPLETE,
-                targetPlaceholdersBySetId = placeholders,
-                endedAtMillis = 9_000L
+            requireNotNull(
+                prepareWorkoutForCompletion(
+                    workout = workout,
+                    incompleteStrategy = IncompleteSetsStrategy.DISCARD_INCOMPLETE,
+                    targetPlaceholdersBySetId = placeholders,
+                    endedAtMillis = 9_000L
+                )
             )
         assertEquals(WorkoutStatus.COMPLETED, discarded.workout.status)
         assertEquals(9_000L, discarded.workout.endedAt)
@@ -334,17 +336,112 @@ class WorkoutCalculationsTest {
         assertNull(discarded.exercises[0].workoutExercise.supersetGroup)
 
         val markedAll =
-            prepareWorkoutForCompletion(
-                workout = workout,
-                incompleteStrategy = IncompleteSetsStrategy.MARK_ALL_COMPLETED,
-                targetPlaceholdersBySetId = placeholders,
-                endedAtMillis = 9_000L
+            requireNotNull(
+                prepareWorkoutForCompletion(
+                    workout = workout,
+                    incompleteStrategy = IncompleteSetsStrategy.MARK_ALL_COMPLETED,
+                    targetPlaceholdersBySetId = placeholders,
+                    endedAtMillis = 9_000L
+                )
             )
         assertEquals(2, markedAll.exercises.size)
         val filledS2 = markedAll.exercises[0].sets[1]
         assertTrue(filledS2.completed)
         assertEquals(82.5, filledS2.weightKg ?: 0.0, 1e-6)
         assertEquals(8, filledS2.reps)
+    }
+
+    @Test
+    fun `terminar entreno sin ejercicios o sin series completadas devuelve null`() {
+        val baseWorkout =
+            Workout(
+                id = "w-empty",
+                name = "Libre",
+                routineId = null,
+                startedAt = 1_000L,
+                endedAt = null,
+                notes = "",
+                status = WorkoutStatus.IN_PROGRESS,
+                createdAt = 1_000L,
+                updatedAt = 1_000L
+            )
+
+        val noExercises = WorkoutWithExercises(workout = baseWorkout, exercises = emptyList())
+        assertNull(
+            prepareWorkoutForCompletion(
+                workout = noExercises,
+                incompleteStrategy = IncompleteSetsStrategy.DISCARD_INCOMPLETE,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
+        assertNull(
+            prepareWorkoutForCompletion(
+                workout = noExercises,
+                incompleteStrategy = IncompleteSetsStrategy.MARK_ALL_COMPLETED,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
+
+        val exerciseWithoutSets =
+            WorkoutWithExercises(
+                workout = baseWorkout,
+                exercises =
+                    listOf(
+                        WorkoutExerciseWithSets(
+                            workoutExercise = sampleWorkoutExercise("we-empty", "ex-1", 0),
+                            sets = emptyList()
+                        )
+                    )
+            )
+        assertNull(
+            prepareWorkoutForCompletion(
+                workout = exerciseWithoutSets,
+                incompleteStrategy = IncompleteSetsStrategy.DISCARD_INCOMPLETE,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
+        assertNull(
+            prepareWorkoutForCompletion(
+                workout = exerciseWithoutSets,
+                incompleteStrategy = IncompleteSetsStrategy.MARK_ALL_COMPLETED,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
+
+        val onlyIncompleteSets =
+            WorkoutWithExercises(
+                workout = baseWorkout,
+                exercises =
+                    listOf(
+                        WorkoutExerciseWithSets(
+                            workoutExercise = sampleWorkoutExercise("we-1", "ex-1", 0),
+                            sets =
+                                listOf(
+                                    sampleSet("s-1", "we-1", 0, SetType.NORMAL, 60.0, 8, completed = false)
+                                )
+                        )
+                    )
+            )
+        assertNull(
+            prepareWorkoutForCompletion(
+                workout = onlyIncompleteSets,
+                incompleteStrategy = IncompleteSetsStrategy.DISCARD_INCOMPLETE,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
+        assertNotNull(
+            prepareWorkoutForCompletion(
+                workout = onlyIncompleteSets,
+                incompleteStrategy = IncompleteSetsStrategy.MARK_ALL_COMPLETED,
+                targetPlaceholdersBySetId = emptyMap(),
+                endedAtMillis = 9_000L
+            )
+        )
     }
 
     @Test

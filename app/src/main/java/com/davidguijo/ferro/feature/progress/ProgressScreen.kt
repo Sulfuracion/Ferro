@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,12 +17,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -31,7 +37,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -44,24 +49,34 @@ import com.davidguijo.ferro.core.designsystem.component.FerroChartEntry
 import com.davidguijo.ferro.core.designsystem.component.FerroColumnChart
 import com.davidguijo.ferro.core.designsystem.component.FerroDivider
 import com.davidguijo.ferro.core.designsystem.component.FerroErrorState
+import com.davidguijo.ferro.core.designsystem.component.FerroIconButton
+import com.davidguijo.ferro.core.designsystem.component.FerroListItem
 import com.davidguijo.ferro.core.designsystem.component.FerroLoadingState
 import com.davidguijo.ferro.core.designsystem.theme.FerroTheme
 import com.davidguijo.ferro.core.domain.Units
 import com.davidguijo.ferro.core.domain.WeightUnit
+import com.davidguijo.ferro.core.domain.formatElapsedDuration
+import com.davidguijo.ferro.core.domain.model.ExerciseBestValue
+import com.davidguijo.ferro.core.domain.model.ExerciseProgressSummary
 import com.davidguijo.ferro.core.domain.model.MuscleRecoveryItem
 import com.davidguijo.ferro.core.domain.model.MuscleVolumeComparison
 import com.davidguijo.ferro.core.domain.model.ProgressSummaryStats
 import com.davidguijo.ferro.core.domain.model.RecoveryStatus
 import com.davidguijo.ferro.core.domain.model.WeeklyVolumePoint
 import com.davidguijo.ferro.feature.exercises.labelRes
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val RecoveryIndicatorSize = 10.dp
-
 @Composable
-fun ProgressScreen(modifier: Modifier = Modifier, viewModel: ProgressViewModel = hiltViewModel()) {
+fun ProgressScreen(
+    onOpenExerciseDetail: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+    viewModel: ProgressViewModel = hiltViewModel()
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -76,12 +91,29 @@ fun ProgressScreen(modifier: Modifier = Modifier, viewModel: ProgressViewModel =
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    ProgressContent(uiState = uiState, modifier = modifier)
+    LaunchedEffect(viewModel) {
+        viewModel.navigationEvents.collect { event ->
+            when (event) {
+                is ProgressNavigationEvent.OpenExerciseDetail -> onOpenExerciseDetail(event.exerciseId)
+            }
+        }
+    }
+    ProgressContent(
+        uiState = uiState,
+        onExerciseQueryChanged = viewModel::onExerciseQueryChanged,
+        onExerciseClick = viewModel::onExerciseClick,
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProgressContent(uiState: ProgressUiState, modifier: Modifier = Modifier) {
+internal fun ProgressContent(
+    uiState: ProgressUiState,
+    onExerciseQueryChanged: (String) -> Unit = {},
+    onExerciseClick: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     val colors = FerroTheme.colors
     val spacing = FerroTheme.spacing
 
@@ -164,6 +196,18 @@ internal fun ProgressContent(uiState: ProgressUiState, modifier: Modifier = Modi
             item(key = "muscle_recovery") {
                 MuscleRecoverySection(items = uiState.muscleRecovery)
             }
+
+            item(key = "exercises") {
+                ExercisesProgressSection(
+                    query = uiState.exerciseQuery,
+                    exercises = uiState.exercises,
+                    totalExercisesCount = uiState.totalExercisesCount,
+                    isSpanish = uiState.isSpanish,
+                    weightUnit = uiState.weightUnit,
+                    onQueryChanged = onExerciseQueryChanged,
+                    onExerciseClick = onExerciseClick
+                )
+            }
         }
     }
 }
@@ -181,8 +225,11 @@ private fun ProgressSummarySection(stats: ProgressSummaryStats) {
             color = colors.inkMuted
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.space3)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(spacing.space2)
         ) {
             SummaryMetricCard(
                 label = stringResource(R.string.progress_workouts_per_week_label),
@@ -211,20 +258,24 @@ private fun SummaryMetricCard(label: String, value: String, modifier: Modifier =
     val colors = FerroTheme.colors
     val spacing = FerroTheme.spacing
 
-    FerroCard(modifier = modifier) {
+    FerroCard(
+        modifier = modifier.fillMaxHeight(),
+        contentPadding = PaddingValues(spacing.space3)
+    ) {
         Text(
             text = label.uppercase(),
             style = FerroTheme.typography.label,
             color = colors.inkMuted,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(spacing.space1))
+        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(spacing.space2))
         Text(
             text = value,
-            style = FerroTheme.typography.title,
+            style = FerroTheme.typography.number,
             color = colors.ink,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -288,7 +339,7 @@ private fun WeeklyVolumeSection(weeklyVolume: List<WeeklyVolumePoint>, hasVolume
             FerroColumnChart(
                 entries = entries,
                 yAxisValueFormatter = { axisVal ->
-                    "${formatCompactVolume(axisVal, locale)} $unitSuffix"
+                    Units.formatCompactAxisWeight(axisVal, weightUnit, locale)
                 }
             )
         }
@@ -443,7 +494,7 @@ private fun MuscleRecoverySection(items: List<MuscleRecoveryItem>) {
                     Box(
                         modifier =
                             Modifier
-                                .size(RecoveryIndicatorSize)
+                                .size(FerroTheme.sizes.recoveryIndicator)
                                 .background(
                                     color = statusColor,
                                     shape = RoundedCornerShape(FerroTheme.radius.sm)
@@ -485,13 +536,238 @@ private fun MuscleRecoverySection(items: List<MuscleRecoveryItem>) {
     }
 }
 
+@Composable
+private fun ExercisesProgressSection(
+    query: String,
+    exercises: List<ExerciseProgressSummary>,
+    totalExercisesCount: Int,
+    isSpanish: Boolean,
+    weightUnit: WeightUnit,
+    onQueryChanged: (String) -> Unit,
+    onExerciseClick: (String) -> Unit
+) {
+    val spacing = FerroTheme.spacing
+    val colors = FerroTheme.colors
+    val locale = LocalLocale.current.platformLocale
+    val zoneId = remember { ZoneId.systemDefault() }
+    val dateFormatter =
+        remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.space2)) {
+        Text(
+            text = stringResource(R.string.progress_exercises_section).uppercase(),
+            style = FerroTheme.typography.label,
+            color = colors.inkMuted
+        )
+
+        if (totalExercisesCount == 0) {
+            FerroCard {
+                EmptyState(
+                    title = stringResource(R.string.progress_exercises_empty_title),
+                    description = stringResource(R.string.progress_exercises_empty_description),
+                    icon = painterResource(R.drawable.ic_fitness_center)
+                )
+            }
+            return
+        }
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChanged,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.exercise_library_search_hint),
+                    style = FerroTheme.typography.body
+                )
+            },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    FerroIconButton(
+                        painter = painterResource(R.drawable.ic_remove),
+                        contentDescription = stringResource(R.string.exercise_library_clear_search_cd),
+                        onClick = { onQueryChanged("") },
+                        iconSize = FerroTheme.sizes.iconMd
+                    )
+                }
+            },
+            singleLine = true,
+            textStyle = FerroTheme.typography.body,
+            shape = RoundedCornerShape(FerroTheme.radius.md),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = colors.ink,
+                    unfocusedTextColor = colors.ink,
+                    focusedContainerColor = colors.surfaceRaised,
+                    unfocusedContainerColor = colors.surfaceRaised,
+                    focusedBorderColor = colors.ink,
+                    unfocusedBorderColor = colors.lineStrong,
+                    cursorColor = colors.ink,
+                    focusedPlaceholderColor = colors.inkSubtle,
+                    unfocusedPlaceholderColor = colors.inkSubtle
+                )
+        )
+
+        if (exercises.isEmpty()) {
+            FerroCard {
+                EmptyState(
+                    title = stringResource(R.string.exercise_library_no_results_title),
+                    description = stringResource(R.string.progress_exercises_no_results_description),
+                    icon = painterResource(R.drawable.ic_fitness_center)
+                )
+            }
+            return
+        }
+
+        FerroCard(contentPadding = PaddingValues(vertical = spacing.space1)) {
+            exercises.forEachIndexed { index, summary ->
+                val dateText =
+                    Instant
+                        .ofEpochMilli(summary.lastTrainedAtMillis)
+                        .atZone(zoneId)
+                        .toLocalDate()
+                        .format(dateFormatter)
+                val subtitle =
+                    when {
+                        summary.daysSinceLastTrained == 0 ->
+                            stringResource(
+                                R.string.progress_exercise_last_trained_format,
+                                dateText,
+                                stringResource(R.string.progress_recovery_today)
+                            )
+
+                        summary.daysSinceLastTrained in 1..6 ->
+                            stringResource(
+                                R.string.progress_exercise_last_trained_format,
+                                dateText,
+                                pluralStringResource(
+                                    R.plurals.progress_recovery_days_ago,
+                                    summary.daysSinceLastTrained,
+                                    summary.daysSinceLastTrained
+                                )
+                            )
+
+                        else -> dateText
+                    }
+                val (bestValueText, bestLabelText) =
+                    formatExerciseBestValue(
+                        bestValue = summary.bestValue,
+                        weightUnit = weightUnit,
+                        locale = locale
+                    )
+
+                FerroListItem(
+                    title = summary.localizedName(isSpanish),
+                    subtitle = subtitle,
+                    onClick = { onExerciseClick(summary.exerciseId) },
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.space2)
+                        ) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = bestValueText ?: stringResource(R.string.exercise_records_no_mark),
+                                    style = FerroTheme.typography.number,
+                                    color = if (bestValueText != null) colors.brasaText else colors.inkSubtle,
+                                    maxLines = 1
+                                )
+                                if (bestLabelText != null) {
+                                    Text(
+                                        text = bestLabelText,
+                                        style = FerroTheme.typography.caption,
+                                        color = colors.inkMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                                tint = colors.inkMuted
+                            )
+                        }
+                    }
+                )
+                if (index < exercises.lastIndex) {
+                    FerroDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatExerciseBestValue(
+    bestValue: ExerciseBestValue?,
+    weightUnit: WeightUnit,
+    locale: Locale
+): Pair<String?, String?> = when (bestValue) {
+    null -> null to null
+
+    is ExerciseBestValue.Estimated1Rm ->
+        Units.formatWeight(
+            weightKg = bestValue.valueKg,
+            unit = weightUnit,
+            locale = locale,
+            includeUnit = true
+        ) to stringResource(R.string.progress_exercise_best_1rm)
+
+    is ExerciseBestValue.MaxWeight ->
+        Units.formatWeight(
+            weightKg = bestValue.weightKg,
+            unit = weightUnit,
+            locale = locale,
+            includeUnit = true
+        ) to stringResource(R.string.progress_exercise_best_max_weight)
+
+    is ExerciseBestValue.MaxExtraWeight ->
+        stringResource(
+            R.string.progress_exercise_extra_weight_format,
+            Units.formatWeight(
+                weightKg = bestValue.weightKg,
+                unit = weightUnit,
+                locale = locale,
+                includeUnit = true
+            )
+        ) to stringResource(R.string.progress_exercise_best_extra_weight)
+
+    is ExerciseBestValue.MinAssistance -> {
+        val formatted =
+            Units.formatWeight(
+                weightKg = bestValue.weightKg,
+                unit = weightUnit,
+                locale = locale,
+                includeUnit = true
+            )
+        val display =
+            if (bestValue.weightKg > 0.0) {
+                stringResource(R.string.progress_exercise_assist_weight_format, formatted)
+            } else {
+                formatted
+            }
+        display to stringResource(R.string.progress_exercise_best_min_assistance)
+    }
+
+    is ExerciseBestValue.MaxReps ->
+        pluralStringResource(
+            R.plurals.routine_set_summary_reps_fixed,
+            bestValue.reps,
+            bestValue.reps
+        ) to stringResource(R.string.progress_exercise_best_max_reps)
+
+    is ExerciseBestValue.MaxDuration ->
+        formatElapsedDuration(bestValue.durationSeconds * 1_000L) to
+            stringResource(R.string.progress_exercise_best_max_duration)
+
+    is ExerciseBestValue.MaxDistance ->
+        Units.formatDistance(bestValue.distanceMeters, locale) to
+            stringResource(R.string.progress_exercise_best_max_distance)
+}
+
 private fun formatOneDecimal(value: Double, locale: Locale): String = if (value % 1.0 == 0.0) {
     value.roundToInt().toString()
 } else {
     String.format(locale, "%.1f", value)
-}
-
-private fun formatCompactVolume(value: Double, locale: Locale): String = when {
-    value >= 10_000.0 -> "${formatOneDecimal(value / 1_000.0, locale)}k"
-    else -> value.roundToInt().toString()
 }

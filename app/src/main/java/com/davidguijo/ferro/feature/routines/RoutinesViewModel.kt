@@ -68,7 +68,7 @@ data class RoutinesUiState(
     val folderPendingDelete: RoutineFolder? = null,
     val routinePendingDelete: RoutineWithExercises? = null,
     val routinePendingMove: RoutineWithExercises? = null,
-    val previewRoutine: RoutineWithExercises? = null,
+    val routineActionsMenu: RoutineSummaryUi? = null,
     val previewTemplateProgram: RoutineTemplateProgram? = null
 ) {
     val hasAnyRoutinesOrFolders: Boolean
@@ -163,13 +163,17 @@ internal constructor(
                             .thenBy { it.routine.name.lowercase() }
                     )
 
+            val uncategorizedSummaries = buildSummaries(uncategorized, data.exercisesById, isSpanish)
+            val summariesById =
+                (folderSections.flatMap { it.routines } + uncategorizedSummaries)
+                    .associateBy { it.routineWithExercises.routine.id }
             val routinesById = data.routines.associateBy { it.routine.id }
             val foldersById = data.folders.associateBy { it.id }
             val templatesById = templates.associateBy { it.id }
 
             RoutinesUiState(
                 folderSections = folderSections,
-                uncategorizedRoutines = buildSummaries(uncategorized, data.exercisesById, isSpanish),
+                uncategorizedRoutines = uncategorizedSummaries,
                 isUncategorizedExpanded = !uncategorizedCollapsed,
                 exercisesById = data.exercisesById,
                 templatePrograms = templates,
@@ -180,7 +184,7 @@ internal constructor(
                 folderPendingDelete = overlay.folderPendingDeleteId?.let { foldersById[it] },
                 routinePendingDelete = overlay.routinePendingDeleteId?.let { routinesById[it] },
                 routinePendingMove = overlay.routinePendingMoveId?.let { routinesById[it] },
-                previewRoutine = overlay.previewRoutineId?.let { routinesById[it] },
+                routineActionsMenu = overlay.routineActionsMenuId?.let { summariesById[it] },
                 previewTemplateProgram = overlay.previewTemplateProgramId?.let { templatesById[it] }
             )
         }.catch {
@@ -280,11 +284,12 @@ internal constructor(
                     updatedAt = clock.millis()
                 )
             routineRepository.upsertRoutines(reordered)
+            overlayState.update { it.copy(routineActionsMenuId = null) }
         }
     }
 
     fun onRequestMoveRoutineToFolder(routineId: String) {
-        overlayState.update { it.copy(routinePendingMoveId = routineId) }
+        overlayState.update { it.copy(routinePendingMoveId = routineId, routineActionsMenuId = null) }
     }
 
     fun onDismissMoveRoutineToFolder() {
@@ -323,11 +328,12 @@ internal constructor(
                 sourceRoutineId = routineId,
                 newName = newName
             )
+            overlayState.update { it.copy(routineActionsMenuId = null) }
         }
     }
 
     fun onRequestDeleteRoutine(routineId: String) {
-        overlayState.update { it.copy(routinePendingDeleteId = routineId) }
+        overlayState.update { it.copy(routinePendingDeleteId = routineId, routineActionsMenuId = null) }
     }
 
     fun onDismissDeleteRoutine() {
@@ -341,18 +347,18 @@ internal constructor(
             overlayState.update { current ->
                 current.copy(
                     routinePendingDeleteId = null,
-                    previewRoutineId = current.previewRoutineId?.takeUnless { it == routineId }
+                    routineActionsMenuId = current.routineActionsMenuId?.takeUnless { it == routineId }
                 )
             }
         }
     }
 
-    fun onOpenRoutinePreview(routineId: String) {
-        overlayState.update { it.copy(previewRoutineId = routineId) }
+    fun onOpenRoutineActions(routineId: String) {
+        overlayState.update { it.copy(routineActionsMenuId = routineId) }
     }
 
-    fun onDismissRoutinePreview() {
-        overlayState.update { it.copy(previewRoutineId = null) }
+    fun onDismissRoutineActions() {
+        overlayState.update { it.copy(routineActionsMenuId = null) }
     }
 
     fun onOpenTemplateProgram(programId: String) {
@@ -446,7 +452,7 @@ internal constructor(
         val folderPendingDeleteId: String? = null,
         val routinePendingDeleteId: String? = null,
         val routinePendingMoveId: String? = null,
-        val previewRoutineId: String? = null,
+        val routineActionsMenuId: String? = null,
         val previewTemplateProgramId: String? = null
     )
 }

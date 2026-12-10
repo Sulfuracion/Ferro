@@ -14,6 +14,7 @@ import com.davidguijo.ferro.core.domain.model.ExerciseRecordDetail
 import com.davidguijo.ferro.core.domain.model.ProgressTimeRange
 import com.davidguijo.ferro.core.domain.model.RepMaxEntry
 import com.davidguijo.ferro.core.domain.model.TrackingType
+import com.davidguijo.ferro.core.domain.repository.BodyMeasurementRepository
 import com.davidguijo.ferro.core.domain.repository.ExerciseRepository
 import com.davidguijo.ferro.core.domain.repository.PersonalRecordRepository
 import com.davidguijo.ferro.core.domain.repository.SettingsRepository
@@ -32,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -49,7 +52,10 @@ data class ExerciseDetailUiState(
     val recordSetIds: Set<String> = emptySet(),
     val bestRecords: List<ExerciseRecordDetail> = emptyList(),
     val repMaxTable: Map<Int, RepMaxEntry> = emptyMap()
-)
+) {
+    val hasEnoughChartPoints: Boolean
+        get() = chartPoints.size >= 2
+}
 
 private data class ExerciseDetailBaseState(
     val exercise: Exercise?,
@@ -79,7 +85,8 @@ internal constructor(
     settingsRepository: SettingsRepository,
     private val clock: Clock,
     private val zoneId: ZoneId,
-    private val systemLanguageProvider: () -> String
+    private val systemLanguageProvider: () -> String,
+    bodyMeasurementRepository: BodyMeasurementRepository? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -88,6 +95,7 @@ internal constructor(
         workoutRepository: WorkoutRepository,
         personalRecordRepository: PersonalRecordRepository,
         settingsRepository: SettingsRepository,
+        bodyMeasurementRepository: BodyMeasurementRepository,
         clock: Clock
     ) : this(
         exerciseId = savedStateHandle.toRoute<ExerciseDetailRoute>().exerciseId,
@@ -97,13 +105,16 @@ internal constructor(
         settingsRepository = settingsRepository,
         clock = clock,
         zoneId = ZoneId.systemDefault(),
-        systemLanguageProvider = { Locale.getDefault().language }
+        systemLanguageProvider = { Locale.getDefault().language },
+        bodyMeasurementRepository = bodyMeasurementRepository
     )
 
     private val editSheetVisible = MutableStateFlow(false)
     private val archiveDialogVisible = MutableStateFlow(false)
     private val selectedMetric = MutableStateFlow(ExerciseChartMetric.ESTIMATED_1RM)
     private val selectedRange = MutableStateFlow(ProgressTimeRange.THREE_MONTHS)
+    private val latestBodyWeightFlow =
+        bodyMeasurementRepository?.observeLatestMeasurement()?.map { it?.weightKg } ?: flowOf(null)
 
     private val baseFlow: Flow<ExerciseDetailBaseState> =
         combine(
@@ -122,9 +133,15 @@ internal constructor(
         }
 
     private val chartRowsFlow =
-        selectedRange.flatMapLatest { range ->
+        combine(selectedRange, latestBodyWeightFlow) { range, latestBodyWeightKg ->
+            range to latestBodyWeightKg
+        }.flatMapLatest { (range, latestBodyWeightKg) ->
             val sinceMillis = ProgressCalculations.timeRangeStartMillis(range, clock.millis(), zoneId)
-            workoutRepository.observeExerciseChartMetrics(exerciseId = exerciseId, sinceMillis = sinceMillis)
+            workoutRepository.observeExerciseChartMetrics(
+                exerciseId = exerciseId,
+                sinceMillis = sinceMillis,
+                latestBodyWeightKg = latestBodyWeightKg
+            )
         }
 
     private val chartSelectionFlow =

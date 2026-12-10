@@ -3,7 +3,9 @@ package com.davidguijo.ferro.core.domain
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 /** Unidad de peso que el usuario ve. En la base de datos el peso siempre está en kg. */
 enum class WeightUnit { KG, LB }
@@ -29,6 +31,12 @@ object Units {
     fun inchesToCm(inches: Double): Double = inches * CM_PER_INCH
 
     fun cmToInches(cm: Double): Double = cm / CM_PER_INCH
+
+    /** Sufijo textual de la unidad de peso (`kg` o `lb`). */
+    fun unitSuffix(unit: WeightUnit): String = when (unit) {
+        WeightUnit.KG -> "kg"
+        WeightUnit.LB -> "lb"
+    }
 
     /** Unidad de longitud asociada a la unidad de peso elegida en ajustes (kg -> cm, lb -> in). */
     fun lengthUnitFor(weightUnit: WeightUnit): LengthUnit = when (weightUnit) {
@@ -99,16 +107,69 @@ object Units {
             }
         val numberText = formatter.format(normalized)
         return if (includeUnit) {
-            val suffix =
-                when (unit) {
-                    WeightUnit.KG -> "kg"
-                    WeightUnit.LB -> "lb"
-                }
-            "$numberText $suffix"
+            "$numberText ${unitSuffix(unit)}"
         } else {
             numberText
         }
     }
+
+    /**
+     * Formatea un valor ya convertido a [unit] para marcas del eje Y de forma coherente:
+     * usa sufijo `k` a partir de 1000 y `M` a partir de 1 000 000, con separador decimal según [locale].
+     */
+    fun formatCompactAxisWeight(
+        valueInUnit: Double,
+        unit: WeightUnit,
+        locale: Locale = Locale.getDefault(),
+        includeUnit: Boolean = true
+    ): String {
+        val safeValue = if (valueInUnit.isFinite()) valueInUnit else 0.0
+        val normalized = if (safeValue == 0.0) 0.0 else safeValue
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val formatter =
+            DecimalFormat("0.#", symbols).apply {
+                isGroupingUsed = false
+            }
+        val roundedToOneDecimal = round(abs(normalized) * 10.0) / 10.0
+        val numberText =
+            when {
+                roundedToOneDecimal >= 1_000_000.0 -> {
+                    val scaled = round((normalized / 1_000_000.0) * 10.0) / 10.0
+                    "${formatter.format(if (scaled == 0.0) 0.0 else scaled)}M"
+                }
+
+                roundedToOneDecimal >= 1_000.0 -> {
+                    val scaled = round((normalized / 1_000.0) * 10.0) / 10.0
+                    if (abs(scaled) >= 1_000.0) {
+                        val mega = round((normalized / 1_000_000.0) * 10.0) / 10.0
+                        "${formatter.format(if (mega == 0.0) 0.0 else mega)}M"
+                    } else {
+                        "${formatter.format(if (scaled == 0.0) 0.0 else scaled)}k"
+                    }
+                }
+
+                else -> {
+                    val rounded = round(normalized * 10.0) / 10.0
+                    formatter.format(if (rounded == 0.0) 0.0 else rounded)
+                }
+            }
+        return if (includeUnit) "$numberText ${unitSuffix(unit)}" else numberText
+    }
+
+    /**
+     * Convierte un peso en kg a [unit] y lo formatea de forma compacta para ejes de gráficas.
+     */
+    fun formatCompactWeightFromKg(
+        weightKg: Double,
+        unit: WeightUnit,
+        locale: Locale = Locale.getDefault(),
+        includeUnit: Boolean = true
+    ): String = formatCompactAxisWeight(
+        valueInUnit = fromKg(weightKg, unit),
+        unit = unit,
+        locale = locale,
+        includeUnit = includeUnit
+    )
 
     /**
      * Parsea una entrada de peso del usuario aceptando tanto coma como punto decimal.
@@ -168,5 +229,20 @@ object Units {
             }
         val numberText = formatter.format(normalized)
         return if (includeUnit) "$numberText %" else numberText
+    }
+
+    /** Formatea una distancia en metros (`m` o `km` a partir de 1000 m) según [locale]. */
+    fun formatDistance(distanceM: Double, locale: Locale = Locale.getDefault()): String {
+        if (!distanceM.isFinite() || distanceM < 0.0) return "0 m"
+        if (distanceM >= 1_000.0) {
+            val km = distanceM / 1_000.0
+            val symbols = DecimalFormatSymbols.getInstance(locale)
+            val formatter =
+                DecimalFormat("0.#", symbols).apply {
+                    isGroupingUsed = false
+                }
+            return "${formatter.format(km)} km"
+        }
+        return "${distanceM.roundToInt()} m"
     }
 }

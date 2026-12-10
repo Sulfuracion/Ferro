@@ -173,8 +173,9 @@
     <string name="routines_folder_delete_message">Las rutinas de esta carpeta pasarán a estar sin carpeta.</string>
     <string name="routines_folder_delete_confirm">Borrar</string>
 
-    <string name="routine_move_up_cd">Subir rutina</string>
-    <string name="routine_move_down_cd">Bajar rutina</string>
+    <string name="routine_more_actions_cd">Más acciones</string>
+    <string name="routine_move_up_action">Subir</string>
+    <string name="routine_move_down_action">Bajar</string>
     <string name="routine_move_folder_action">Mover de carpeta</string>
     <string name="routine_move_folder_title">Mover a carpeta</string>
     <string name="routine_edit_action">Editar</string>
@@ -183,7 +184,6 @@
     <string name="routine_delete_action">Borrar</string>
     <string name="routine_delete_confirm_title">¿Borrar esta rutina?</string>
     <string name="routine_delete_confirm_message">No se puede deshacer.</string>
-    <string name="routine_preview_start_workout">Empezar entreno</string>
     <string name="routine_preview_rest_format">Descanso · %1$s</string>
     <string name="routine_superset_badge_format">Superserie %1$s</string>
     <string name="routine_templates_section">Explorar plantillas</string>
@@ -432,6 +432,20 @@
     <string name="progress_recovery_status_moderate">48 a 72 h</string>
     <string name="progress_recovery_status_ready">Listo</string>
     <string name="progress_recovery_disclaimer">Orientación simple basada solo en el tiempo desde el último entreno; no es consejo médico.</string>
+    <string name="progress_exercises_section">Ejercicios</string>
+    <string name="progress_exercises_empty_title">Sin ejercicios registrados</string>
+    <string name="progress_exercises_empty_description">Completa series de trabajo para consultar el progreso de cada ejercicio.</string>
+    <string name="progress_exercises_no_results_description">Prueba con otro nombre.</string>
+    <string name="progress_exercise_last_trained_format" translatable="false">%1$s · %2$s</string>
+    <string name="progress_exercise_best_1rm">1RM est.</string>
+    <string name="progress_exercise_best_max_weight">Peso máx.</string>
+    <string name="progress_exercise_best_extra_weight">Lastre máx.</string>
+    <string name="progress_exercise_best_min_assistance">Asist. mín.</string>
+    <string name="progress_exercise_best_max_reps">Máx. reps</string>
+    <string name="progress_exercise_best_max_duration">Duración máx.</string>
+    <string name="progress_exercise_best_max_distance">Distancia máx.</string>
+    <string name="progress_exercise_extra_weight_format" translatable="false">+%1$s</string>
+    <string name="progress_exercise_assist_weight_format" translatable="false">-%1$s</string>
 
     <!-- Medidas y copia de seguridad -->
     <string name="body_measurements_title">Medidas</string>

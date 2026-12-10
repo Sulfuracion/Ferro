@@ -1,7 +1,10 @@
 package com.davidguijo.ferro.core.domain
 
+import com.davidguijo.ferro.core.domain.model.ExerciseBestValue
 import com.davidguijo.ferro.core.domain.model.ExerciseChartMetric
 import com.davidguijo.ferro.core.domain.model.ExerciseChartPoint
+import com.davidguijo.ferro.core.domain.model.ExerciseProgressSetRow
+import com.davidguijo.ferro.core.domain.model.ExerciseProgressSummary
 import com.davidguijo.ferro.core.domain.model.ExerciseRecordDetail
 import com.davidguijo.ferro.core.domain.model.ExerciseSessionMetricRow
 import com.davidguijo.ferro.core.domain.model.Muscle
@@ -14,9 +17,11 @@ import com.davidguijo.ferro.core.domain.model.ProgressTimeRange
 import com.davidguijo.ferro.core.domain.model.RecordType
 import com.davidguijo.ferro.core.domain.model.RecoveryStatus
 import com.davidguijo.ferro.core.domain.model.RepMaxEntry
+import com.davidguijo.ferro.core.domain.model.SetType
 import com.davidguijo.ferro.core.domain.model.TrackingType
 import com.davidguijo.ferro.core.domain.model.WeeklyVolumePoint
 import com.davidguijo.ferro.core.domain.model.WorkoutSessionAggregate
+import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -211,6 +216,33 @@ object ProgressCalculations {
     }
 
     /**
+     * Recorta las semanas vacías iniciales anteriores a la primera semana con volumen positivo,
+     * conservando todas las semanas intermedias o finales con volumen cero hasta la semana actual.
+     * Devuelve una lista vacía si ninguna semana tiene volumen positivo.
+     */
+    fun trimLeadingEmptyWeeks(weeklySeries: List<WeeklyVolumePoint>): List<WeeklyVolumePoint> =
+        weeklySeries.dropWhile { it.volumeKg <= 0.0 }
+
+    /**
+     * Calcula la serie semanal para la gráfica de volumen usando [clock] y recortando las semanas
+     * vacías iniciales anteriores al primer entreno con volumen dentro de la ventana.
+     */
+    fun computeWeeklyVolumeChartSeries(
+        sessions: List<WorkoutSessionAggregate>,
+        clock: Clock,
+        firstDayOfWeek: DayOfWeek,
+        weeksCount: Int = WEEKLY_VOLUME_WEEKS
+    ): List<WeeklyVolumePoint> = trimLeadingEmptyWeeks(
+        computeWeeklyVolumeSeries(
+            sessions = sessions,
+            nowMillis = clock.millis(),
+            firstDayOfWeek = firstDayOfWeek,
+            weeksCount = weeksCount,
+            zoneId = clock.zone
+        )
+    )
+
+    /**
      * Calcula los indicadores de resumen (entrenos esta semana, media de entrenos/semana y duración media)
      * sobre la ventana de [weeklySeries].
      */
@@ -366,5 +398,136 @@ object ProgressCalculations {
                 compareBy<MuscleRecoveryItem> { it.hoursSinceLastTrained }
                     .thenBy { it.muscle.ordinal }
             )
+    }
+
+    /**
+     * Construye el resumen por ejercicio (último entreno y mejor valor según su [TrackingType])
+     * a partir de series completadas que no sean de calentamiento, ordenado por actividad más reciente.
+     */
+    fun computeExerciseProgressSummaries(
+        rows: List<ExerciseProgressSetRow>,
+        clock: Clock,
+        isSpanish: Boolean = true
+    ): List<ExerciseProgressSummary> {
+        val eligible = rows.filter { it.completed && it.setType != SetType.WARMUP }
+        if (eligible.isEmpty()) return emptyList()
+
+        val zoneId = clock.zone
+        val nowDate = Instant.ofEpochMilli(clock.millis()).atZone(zoneId).toLocalDate()
+
+        return eligible
+            .groupBy { it.exerciseId }
+            .map { (exerciseId, groupRows) ->
+                val representative = groupRows.first()
+                val lastTrainedAt = groupRows.maxOf { it.workoutEndedAt ?: it.workoutStartedAt }
+                val lastDate = Instant.ofEpochMilli(lastTrainedAt).atZone(zoneId).toLocalDate()
+                val daysSince = ChronoUnit.DAYS.between(lastDate, nowDate).toInt().coerceAtLeast(0)
+                ExerciseProgressSummary(
+                    exerciseId = exerciseId,
+                    nameEs = representative.nameEs,
+                    nameEn = representative.nameEn,
+                    trackingType = representative.trackingType,
+                    lastTrainedAtMillis = lastTrainedAt,
+                    daysSinceLastTrained = daysSince,
+                    bestValue = computeExerciseBestValue(groupRows, representative.trackingType)
+                )
+            }.sortedWith(
+                compareByDescending<ExerciseProgressSummary> { it.lastTrainedAtMillis }
+                    .thenBy { normalizeForSearch(it.localizedName(isSpanish)) }
+                    .thenBy { it.exerciseId }
+            )
+    }
+
+    /**
+     * Filtra resúmenes de ejercicios reutilizando [normalizeForSearch] sobre el nombre localizado.
+     */
+    fun filterExerciseProgressSummaries(
+        summaries: List<ExerciseProgressSummary>,
+        query: String,
+        isSpanish: Boolean
+    ): List<ExerciseProgressSummary> {
+        val normalizedQuery = normalizeForSearch(query)
+        if (normalizedQuery.isEmpty()) return summaries
+        return summaries.filter { summary ->
+            normalizeForSearch(summary.localizedName(isSpanish)).contains(normalizedQuery)
+        }
+    }
+
+    private fun computeExerciseBestValue(
+        rows: List<ExerciseProgressSetRow>,
+        trackingType: TrackingType
+    ): ExerciseBestValue? = when (trackingType) {
+        TrackingType.WEIGHT_REPS -> {
+            val best1Rm =
+                rows
+                    .asSequence()
+                    .mapNotNull { row ->
+                        val weight = row.weightKg ?: return@mapNotNull null
+                        val reps = row.reps ?: return@mapNotNull null
+                        Records.estimateOneRepMaxEpley(weight, reps)
+                    }.maxOrNull()
+            if (best1Rm != null) {
+                ExerciseBestValue.Estimated1Rm(best1Rm)
+            } else {
+                rows
+                    .asSequence()
+                    .filter { (it.reps ?: 0) > 0 }
+                    .mapNotNull { row -> row.weightKg?.takeIf { it.isFinite() && it > 0.0 } }
+                    .maxOrNull()
+                    ?.let { ExerciseBestValue.MaxWeight(it) }
+            }
+        }
+
+        TrackingType.BODYWEIGHT_REPS ->
+            rows
+                .mapNotNull { it.reps?.takeIf { reps -> reps > 0 } }
+                .maxOrNull()
+                ?.let { ExerciseBestValue.MaxReps(it) }
+
+        TrackingType.WEIGHTED_BODYWEIGHT -> {
+            val bestExtraWeight =
+                rows
+                    .asSequence()
+                    .filter { (it.reps ?: 0) > 0 }
+                    .mapNotNull { row -> row.weightKg?.takeIf { it.isFinite() && it > 0.0 } }
+                    .maxOrNull()
+            if (bestExtraWeight != null) {
+                ExerciseBestValue.MaxExtraWeight(bestExtraWeight)
+            } else {
+                rows
+                    .mapNotNull { it.reps?.takeIf { reps -> reps > 0 } }
+                    .maxOrNull()
+                    ?.let { ExerciseBestValue.MaxReps(it) }
+            }
+        }
+
+        TrackingType.ASSISTED_BODYWEIGHT ->
+            rows
+                .asSequence()
+                .filter { (it.reps ?: 0) > 0 }
+                .mapNotNull { row -> row.weightKg?.takeIf { it.isFinite() && it >= 0.0 } }
+                .minOrNull()
+                ?.let { ExerciseBestValue.MinAssistance(it) }
+
+        TrackingType.DURATION ->
+            rows
+                .mapNotNull { it.durationS?.takeIf { duration -> duration > 0 } }
+                .maxOrNull()
+                ?.let { ExerciseBestValue.MaxDuration(it) }
+
+        TrackingType.DISTANCE_DURATION -> {
+            val bestDistance =
+                rows
+                    .mapNotNull { row -> row.distanceM?.takeIf { it.isFinite() && it > 0.0 } }
+                    .maxOrNull()
+            if (bestDistance != null) {
+                ExerciseBestValue.MaxDistance(bestDistance)
+            } else {
+                rows
+                    .mapNotNull { it.durationS?.takeIf { duration -> duration > 0 } }
+                    .maxOrNull()
+                    ?.let { ExerciseBestValue.MaxDuration(it) }
+            }
+        }
     }
 }

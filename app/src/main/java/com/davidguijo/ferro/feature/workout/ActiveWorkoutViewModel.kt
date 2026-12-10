@@ -725,7 +725,13 @@ internal constructor(
         viewModelScope.launch {
             val finishedId = activeWorkoutManager.finishWorkout(strategy)
             setInputOverrides.value = emptyMap()
-            overlay.update { it.copy(completedWorkoutIdForSummary = finishedId) }
+            overlay.update {
+                if (finishedId != null) {
+                    it.copy(completedWorkoutIdForSummary = finishedId)
+                } else {
+                    it.copy(shouldNavigateBackAfterDiscard = true)
+                }
+            }
         }
     }
 

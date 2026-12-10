@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.davidguijo.ferro.R
@@ -30,13 +32,15 @@ fun FerroListItem(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    enabled: Boolean = true,
+    titleColor: Color = FerroTheme.colors.ink,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val clickModifier =
         if (onClick != null) {
-            Modifier.clickable(onClick = onClick)
+            Modifier.clickable(enabled = enabled, onClick = onClick)
         } else {
             Modifier
         }
@@ -46,6 +50,7 @@ fun FerroListItem(
             modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = FerroTheme.sizes.rowHeight)
+                .alpha(if (enabled) 1f else 0.40f)
                 .then(clickModifier)
                 .padding(
                     horizontal = FerroTheme.spacing.space4,
@@ -65,7 +70,7 @@ fun FerroListItem(
             Text(
                 text = title,
                 style = FerroTheme.typography.bodyStrong,
-                color = FerroTheme.colors.ink,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

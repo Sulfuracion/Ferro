@@ -2,6 +2,7 @@ package com.davidguijo.ferro.feature.workout
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import com.davidguijo.ferro.core.data.local.ExerciseDaoTest
 import com.davidguijo.ferro.core.data.local.FerroDatabase
 import com.davidguijo.ferro.core.data.local.createInMemoryFerroDatabase
@@ -56,6 +57,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -539,6 +541,106 @@ class ActiveWorkoutManagerTest {
             assertEquals(WorkoutStatus.IN_PROGRESS, reloaded?.workout?.status)
             assertNull(reloaded?.workout?.endedAt)
             assertTrue(personalRecordRepository.getRecordsForWorkout(started.workout.id).isEmpty())
+        }
+
+    @Test
+    fun `finishWorkout sobre entreno sin ejercicios no lo guarda y limpia el estado activo`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val manager = createManager(backgroundScope)
+            val started = manager.startEmptyWorkout("Entreno libre")
+            val restEndBefore = clock.millis() + 60_000L
+            restTimerStore.save(
+                RestTimerState(
+                    workoutId = started.workout.id,
+                    exerciseId = null,
+                    startedAtMillis = clock.millis(),
+                    endAtMillis = restEndBefore,
+                    totalDurationSeconds = 60
+                )
+            )
+
+            val finishedId = manager.finishWorkout(IncompleteSetsStrategy.DISCARD_INCOMPLETE)
+
+            assertNull(finishedId)
+            assertNull(manager.state.value.workout)
+            assertNull(manager.state.value.restTimer)
+            assertNull(restTimerStore.stored)
+            assertTrue(notificationController.stoppedWorkoutNotificationCount >= 1)
+            assertNull(workoutRepository.getActiveWorkout())
+            assertNull(workoutRepository.getWorkoutWithExercises(started.workout.id))
+            assertFalse(
+                workoutRepository.observeCompletedWorkouts().first().any { it.id == started.workout.id }
+            )
+        }
+
+    @Test
+    fun `finishWorkout con DISCARD_INCOMPLETE y sin series completadas elimina el entreno sin guardarlo`() =
+        runTest(UnconfinedTestDispatcher()) {
+            seedSampleExercisesAndHistory()
+            val routine = insertSampleRoutine()
+            val manager = createManager(backgroundScope)
+            val started = manager.startFromRoutine(routine.routine.id)
+            assertNotNull(started)
+            val startedWorkoutId = requireNotNull(started).workout.id
+
+            val finishedId = manager.finishWorkout(IncompleteSetsStrategy.DISCARD_INCOMPLETE)
+
+            assertNull(finishedId)
+            assertNull(manager.state.value.workout)
+            assertNull(workoutRepository.getActiveWorkout())
+            assertNull(workoutRepository.getWorkoutWithExercises(startedWorkoutId))
+            assertTrue(personalRecordRepository.getRecordsForWorkout(startedWorkoutId).isEmpty())
+            assertFalse(
+                workoutRepository.observeCompletedWorkouts().first().any { it.id == startedWorkoutId }
+            )
+        }
+
+    @Test
+    fun `ActiveWorkoutViewModel al terminar entreno sin ejercicios navega hacia atras sin guardarlo`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+            Dispatchers.setMain(testDispatcher)
+            try {
+                seedSampleExercisesAndHistory()
+                val manager = createManager(backgroundScope)
+                val viewModel =
+                    ActiveWorkoutViewModel(
+                        initialRoutineId = null,
+                        savedStateHandle = SavedStateHandle(),
+                        activeWorkoutManager = manager,
+                        exerciseRepository = exerciseRepository,
+                        settingsRepository = settingsRepository,
+                        clock = clock,
+                        systemLanguageProvider = { "es" }
+                    )
+
+                viewModel.uiState.test {
+                    viewModel.initializeIfNeeded("Entreno libre")
+                    var activeState = awaitItem()
+                    while (!activeState.hasActiveWorkout) {
+                        activeState = awaitItem()
+                    }
+                    val startedWorkoutId = requireNotNull(activeState.workoutId)
+
+                    viewModel.onRequestFinishWorkout()
+
+                    var discardedState = awaitItem()
+                    while (!discardedState.shouldNavigateBackAfterDiscard || discardedState.hasActiveWorkout) {
+                        discardedState = awaitItem()
+                    }
+                    assertNull(discardedState.completedWorkoutIdForSummary)
+                    assertFalse(discardedState.hasActiveWorkout)
+                    assertNull(workoutRepository.getActiveWorkout())
+                    assertNull(workoutRepository.getWorkoutWithExercises(startedWorkoutId))
+                    assertFalse(
+                        workoutRepository.observeCompletedWorkouts().first().any { it.id == startedWorkoutId }
+                    )
+
+                    cancelAndIgnoreRemainingEvents()
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
         }
 
     private fun createManager(

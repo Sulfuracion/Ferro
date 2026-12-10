@@ -98,3 +98,53 @@ data class MuscleRecoveryItem(
     val hoursSinceLastTrained: Long,
     val status: RecoveryStatus
 )
+
+/** Serie completada (no calentamiento) de una sesión finalizada para resumir el progreso por ejercicio. */
+data class ExerciseProgressSetRow(
+    val exerciseId: String,
+    val nameEs: String,
+    val nameEn: String,
+    val trackingType: TrackingType,
+    val workoutStartedAt: Long,
+    val workoutEndedAt: Long?,
+    val setType: SetType,
+    val weightKg: Double?,
+    val reps: Int?,
+    val durationS: Int?,
+    val distanceM: Double?,
+    val completed: Boolean
+)
+
+/** Mejor marca resumida de un ejercicio según su [TrackingType]. */
+sealed interface ExerciseBestValue {
+    data class Estimated1Rm(val valueKg: Double) : ExerciseBestValue
+
+    data class MaxWeight(val weightKg: Double) : ExerciseBestValue
+
+    data class MaxExtraWeight(val weightKg: Double) : ExerciseBestValue
+
+    data class MinAssistance(val weightKg: Double) : ExerciseBestValue
+
+    data class MaxReps(val reps: Int) : ExerciseBestValue
+
+    data class MaxDuration(val durationSeconds: Int) : ExerciseBestValue
+
+    data class MaxDistance(val distanceMeters: Double) : ExerciseBestValue
+}
+
+/** Resumen de progreso de un ejercicio para la lista de acceso directo en la pestaña Progreso. */
+data class ExerciseProgressSummary(
+    val exerciseId: String,
+    val nameEs: String,
+    val nameEn: String,
+    val trackingType: TrackingType,
+    val lastTrainedAtMillis: Long,
+    val daysSinceLastTrained: Int,
+    val bestValue: ExerciseBestValue?
+) {
+    fun localizedName(isSpanish: Boolean): String = if (isSpanish) {
+        nameEs.ifBlank { nameEn }
+    } else {
+        nameEn.ifBlank { nameEs }
+    }
+}

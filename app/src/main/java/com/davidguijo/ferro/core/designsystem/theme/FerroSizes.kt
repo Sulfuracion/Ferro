@@ -24,7 +24,13 @@ data class FerroSizes(
     val setRpeColWidth: Dp = 44.dp,
     val checkboxVisualSize: Dp = 28.dp,
     val inputFieldWidth: Dp = 104.dp,
-    val unitLabelWidth: Dp = 28.dp
+    val unitLabelWidth: Dp = 28.dp,
+    val chartHeight: Dp = 220.dp,
+    val chartColumnWidth: Dp = 14.dp,
+    val chartPointSize: Dp = 8.dp,
+    val chartPointSpacing: Dp = 32.dp,
+    val chartStrokeWidth: Dp = 2.dp,
+    val recoveryIndicator: Dp = 10.dp
 )
 
 internal val LocalFerroSizes = staticCompositionLocalOf { FerroSizes() }

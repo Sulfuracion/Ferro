@@ -238,6 +238,170 @@ class RoutinesAndEditorViewModelTest {
     }
 
     @Test
+    fun `RoutinesViewModel abre y cierra la hoja de acciones, respeta limites y ejecuta cada accion`() = runTest {
+        val routineRepo = FakeRoutineRepository()
+        val exerciseRepo = FakeExerciseRepository(listOf(bench, row, plank))
+        val settingsRepo = FakeSettingsRepository(Settings(language = AppLanguage.ES))
+
+        val folderA =
+            RoutineFolder(
+                id = "folder-a",
+                name = "Fuerza",
+                position = 0,
+                createdAt = 1_000L,
+                updatedAt = 1_000L
+            )
+        val folderB =
+            RoutineFolder(
+                id = "folder-b",
+                name = "Cardio",
+                position = 1,
+                createdAt = 1_000L,
+                updatedAt = 1_000L
+            )
+        routineRepo.upsertFolder(folderA)
+        routineRepo.upsertFolder(folderB)
+
+        fun routineWith(id: String, name: String, folderId: String?, position: Int) = RoutineWithExercises(
+            routine =
+                Routine(
+                    id = id,
+                    folderId = folderId,
+                    name = name,
+                    notes = "",
+                    position = position,
+                    createdAt = 1_000L,
+                    updatedAt = 1_000L
+                ),
+            exercises = emptyList()
+        )
+
+        routineRepo.saveRoutineWithExercises(routineWith("r1", "Torso A", folderA.id, 0))
+        routineRepo.saveRoutineWithExercises(routineWith("r2", "Pierna A", folderA.id, 1))
+        routineRepo.saveRoutineWithExercises(routineWith("r3", "Torso B", folderA.id, 2))
+        routineRepo.saveRoutineWithExercises(routineWith("r4", "Core", folderB.id, 0))
+
+        val viewModel =
+            RoutinesViewModel(
+                routineRepository = routineRepo,
+                exerciseRepository = exerciseRepo,
+                settingsRepository = settingsRepo,
+                clock = fixedClock,
+                systemLanguageProvider = { "es" }
+            )
+
+        viewModel.uiState.test {
+            val initial = awaitItem()
+            assertNull(initial.routineActionsMenu)
+
+            // Abrir y cerrar hoja sobre la primera rutina: no puede subir, sí bajar
+            viewModel.onOpenRoutineActions("r1")
+            val menuR1 = checkNotNull(awaitItem().routineActionsMenu)
+            assertEquals("r1", menuR1.routineWithExercises.routine.id)
+            assertFalse(menuR1.canMoveUp)
+            assertTrue(menuR1.canMoveDown)
+
+            viewModel.onDismissRoutineActions()
+            assertNull(awaitItem().routineActionsMenu)
+
+            // Rutina intermedia: puede subir y bajar
+            viewModel.onOpenRoutineActions("r2")
+            val menuR2 = checkNotNull(awaitItem().routineActionsMenu)
+            assertTrue(menuR2.canMoveUp)
+            assertTrue(menuR2.canMoveDown)
+
+            // Última rutina: puede subir, no bajar
+            viewModel.onOpenRoutineActions("r3")
+            val menuR3 = checkNotNull(awaitItem().routineActionsMenu)
+            assertTrue(menuR3.canMoveUp)
+            assertFalse(menuR3.canMoveDown)
+
+            // Rutina única en carpeta: ni subir ni bajar
+            viewModel.onOpenRoutineActions("r4")
+            val menuR4 = checkNotNull(awaitItem().routineActionsMenu)
+            assertFalse(menuR4.canMoveUp)
+            assertFalse(menuR4.canMoveDown)
+
+            // Subir en el límite no altera el orden y cierra la hoja
+            viewModel.onOpenRoutineActions("r1")
+            awaitItem()
+            viewModel.onMoveRoutine("r1", MoveDirection.UP)
+            val afterLimitMove = awaitItem()
+            assertNull(afterLimitMove.routineActionsMenu)
+            assertEquals(
+                listOf("r1", "r2", "r3"),
+                afterLimitMove.folderSections.first().routines.map { it.routineWithExercises.routine.id }
+            )
+
+            // Subir rutina intermedia reordena y cierra la hoja
+            viewModel.onOpenRoutineActions("r2")
+            awaitItem()
+            viewModel.onMoveRoutine("r2", MoveDirection.UP)
+            val afterMoveUp = awaitItem()
+            assertNull(afterMoveUp.routineActionsMenu)
+            val orderedAfterUp = afterMoveUp.folderSections.first().routines
+            assertEquals(listOf("r2", "r1", "r3"), orderedAfterUp.map { it.routineWithExercises.routine.id })
+            assertFalse(orderedAfterUp[0].canMoveUp)
+            assertTrue(orderedAfterUp[0].canMoveDown)
+
+            // Duplicar cierra la hoja y crea la copia
+            viewModel.onOpenRoutineActions("r2")
+            awaitItem()
+            viewModel.onDuplicateRoutine("r2", "Pierna A (copia)")
+            val afterDuplicate = awaitItem()
+            assertNull(afterDuplicate.routineActionsMenu)
+            assertTrue(
+                afterDuplicate.folderSections.first().routines.any {
+                    it.routineWithExercises.routine.name == "Pierna A (copia)"
+                }
+            )
+
+            // Mover de carpeta cierra la hoja de acciones y abre el selector de carpeta
+            viewModel.onOpenRoutineActions("r3")
+            awaitItem()
+            viewModel.onRequestMoveRoutineToFolder("r3")
+            val pendingMoveState = awaitItem()
+            assertNull(pendingMoveState.routineActionsMenu)
+            assertEquals("r3", pendingMoveState.routinePendingMove?.routine?.id)
+
+            viewModel.onConfirmMoveRoutineToFolder(null)
+            val afterMoveFolder = awaitItem()
+            assertNull(afterMoveFolder.routinePendingMove)
+            assertEquals(listOf("r3"), afterMoveFolder.uncategorizedRoutines.map { it.routineWithExercises.routine.id })
+
+            // Borrar cierra la hoja de acciones, pide confirmación y respeta cancelar antes de borrar
+            viewModel.onOpenRoutineActions("r1")
+            awaitItem()
+            viewModel.onRequestDeleteRoutine("r1")
+            val pendingDeleteState = awaitItem()
+            assertNull(pendingDeleteState.routineActionsMenu)
+            assertEquals("r1", pendingDeleteState.routinePendingDelete?.routine?.id)
+
+            viewModel.onDismissDeleteRoutine()
+            val afterCancelDelete = awaitItem()
+            assertNull(afterCancelDelete.routinePendingDelete)
+            assertTrue(
+                afterCancelDelete.folderSections.first().routines.any {
+                    it.routineWithExercises.routine.id == "r1"
+                }
+            )
+
+            viewModel.onRequestDeleteRoutine("r1")
+            awaitItem()
+            viewModel.onConfirmDeleteRoutine()
+            val afterConfirmDelete = awaitItem()
+            assertNull(afterConfirmDelete.routinePendingDelete)
+            assertFalse(
+                afterConfirmDelete.folderSections.first().routines.any {
+                    it.routineWithExercises.routine.id == "r1"
+                }
+            )
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `RoutineEditorViewModel edita ejercicios, superseries, convierte lb a kg y avisa cambios sin guardar`() =
         runTest {
             val routineRepo = FakeRoutineRepository()

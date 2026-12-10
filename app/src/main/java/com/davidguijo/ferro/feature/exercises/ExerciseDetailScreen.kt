@@ -253,6 +253,7 @@ internal fun ExerciseDetailContent(
                         selectedRange = uiState.selectedRange,
                         weightUnit = uiState.weightUnit,
                         chartPoints = uiState.chartPoints,
+                        hasEnoughChartPoints = uiState.hasEnoughChartPoints,
                         onSelectMetric = onSelectMetric,
                         onSelectRange = onSelectRange
                     )
@@ -560,6 +561,7 @@ private fun ExerciseChartsTab(
     selectedRange: ProgressTimeRange,
     weightUnit: WeightUnit,
     chartPoints: List<ExerciseChartPoint>,
+    hasEnoughChartPoints: Boolean,
     onSelectMetric: (ExerciseChartMetric) -> Unit,
     onSelectRange: (ProgressTimeRange) -> Unit
 ) {
@@ -570,11 +572,6 @@ private fun ExerciseChartsTab(
     val shortDateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
     val fullDateFormatter =
         remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
-
-    val unitSuffix =
-        stringResource(
-            if (weightUnit == WeightUnit.KG) R.string.settings_unit_kg else R.string.settings_unit_lb
-        )
 
     Column(
         modifier =
@@ -604,11 +601,18 @@ private fun ExerciseChartsTab(
             }
         }
 
-        if (chartPoints.isEmpty()) {
+        if (!hasEnoughChartPoints) {
             FerroCard {
                 EmptyState(
                     title = stringResource(R.string.exercise_chart_insufficient_title),
-                    description = stringResource(R.string.exercise_chart_insufficient_description),
+                    description =
+                        stringResource(
+                            if (chartPoints.size == 1) {
+                                R.string.exercise_chart_single_point_note
+                            } else {
+                                R.string.exercise_chart_insufficient_description
+                            }
+                        ),
                     icon = painterResource(R.drawable.ic_bar_chart)
                 )
             }
@@ -658,20 +662,13 @@ private fun ExerciseChartsTab(
             FerroLineChart(
                 entries = chartEntries,
                 yAxisValueFormatter = { axisVal ->
-                    "${formatAxisNumber(axisVal, locale)} $unitSuffix"
+                    Units.formatCompactAxisWeight(axisVal, weightUnit, locale)
                 }
             )
 
             Spacer(modifier = Modifier.height(spacing.space2))
             Text(
-                text =
-                    stringResource(
-                        if (chartPoints.size == 1) {
-                            R.string.exercise_chart_single_point_note
-                        } else {
-                            R.string.exercise_chart_tap_hint
-                        }
-                    ),
+                text = stringResource(R.string.exercise_chart_tap_hint),
                 style = FerroTheme.typography.caption,
                 color = colors.inkMuted
             )
@@ -916,7 +913,7 @@ private fun formatRecordValue(
     return when (detail.record.recordType) {
         RecordType.MAX_WEIGHT ->
             if (trackingType == TrackingType.DISTANCE_DURATION) {
-                formatDistance(value, locale)
+                Units.formatDistance(value, locale)
             } else {
                 Units.formatWeight(weightKg = value, unit = weightUnit, locale = locale, includeUnit = true)
             }
@@ -994,28 +991,20 @@ private fun formatSetSummary(
         val dist = set.distanceM
         val dur = set.durationS
         when {
-            dist != null && dur != null -> "${formatDistance(dist, locale)} · ${formatElapsedDuration(dur * 1_000L)}"
-            dist != null -> formatDistance(dist, locale)
+            dist != null && dur != null ->
+                "${Units.formatDistance(dist, locale)} · ${formatElapsedDuration(dur * 1_000L)}"
+
+            dist != null -> Units.formatDistance(dist, locale)
+
             dur != null -> formatElapsedDuration(dur * 1_000L)
+
             else -> stringResource(R.string.exercise_records_no_mark)
         }
     }
-}
-
-private fun formatDistance(distanceM: Double, locale: Locale): String = if (distanceM >= 1_000.0) {
-    "${formatDecimal(distanceM / 1_000.0, locale)} km"
-} else {
-    "${distanceM.roundToInt()} m"
 }
 
 private fun formatDecimal(value: Double, locale: Locale): String = if (value % 1.0 == 0.0) {
     value.roundToInt().toString()
 } else {
     String.format(locale, "%.1f", value)
-}
-
-private fun formatAxisNumber(value: Double, locale: Locale): String = when {
-    value >= 10_000.0 -> "${formatDecimal(value / 1_000.0, locale)}k"
-    value % 1.0 == 0.0 -> value.roundToInt().toString()
-    else -> String.format(locale, "%.1f", value)
 }

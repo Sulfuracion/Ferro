@@ -161,8 +161,9 @@
     <string name="routines_folder_delete_message">Routines inside this folder will become uncategorized.</string>
     <string name="routines_folder_delete_confirm">Delete</string>
 
-    <string name="routine_move_up_cd">Move routine up</string>
-    <string name="routine_move_down_cd">Move routine down</string>
+    <string name="routine_more_actions_cd">More actions</string>
+    <string name="routine_move_up_action">Move up</string>
+    <string name="routine_move_down_action">Move down</string>
     <string name="routine_move_folder_action">Move to folder</string>
     <string name="routine_move_folder_title">Move to folder</string>
     <string name="routine_edit_action">Edit</string>
@@ -171,7 +172,6 @@
     <string name="routine_delete_action">Delete</string>
     <string name="routine_delete_confirm_title">Delete this routine?</string>
     <string name="routine_delete_confirm_message">This can\'t be undone.</string>
-    <string name="routine_preview_start_workout">Start workout</string>
     <string name="routine_preview_rest_format">Rest · %1$s</string>
     <string name="routine_superset_badge_format">Superset %1$s</string>
     <string name="routine_templates_section">Explore templates</string>
@@ -419,6 +419,17 @@
     <string name="progress_recovery_status_moderate">48 to 72 h</string>
     <string name="progress_recovery_status_ready">Ready</string>
     <string name="progress_recovery_disclaimer">Simple guideline based only on time since your last workout; not medical advice.</string>
+    <string name="progress_exercises_section">Exercises</string>
+    <string name="progress_exercises_empty_title">No exercises logged</string>
+    <string name="progress_exercises_empty_description">Complete working sets to view progress for each exercise.</string>
+    <string name="progress_exercises_no_results_description">Try a different name.</string>
+    <string name="progress_exercise_best_1rm">Est. 1RM</string>
+    <string name="progress_exercise_best_max_weight">Max weight</string>
+    <string name="progress_exercise_best_extra_weight">Max added</string>
+    <string name="progress_exercise_best_min_assistance">Min assist</string>
+    <string name="progress_exercise_best_max_reps">Max reps</string>
+    <string name="progress_exercise_best_max_duration">Max duration</string>
+    <string name="progress_exercise_best_max_distance">Max distance</string>
 
     <!-- Measurements & backup -->
     <string name="body_measurements_title">Measurements</string>

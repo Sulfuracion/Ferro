@@ -8,15 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.davidguijo.ferro.core.designsystem.theme.FerroTheme
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.Scroll
+import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.columnModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
+import com.patrykandpatrick.vico.compose.cartesian.layer.CartesianLayerPadding
 import com.patrykandpatrick.vico.compose.cartesian.layer.ColumnCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
@@ -27,6 +29,8 @@ import com.patrykandpatrick.vico.compose.cartesian.marker.DefaultCartesianMarker
 import com.patrykandpatrick.vico.compose.cartesian.marker.LineCartesianLayerMarkerTarget
 import com.patrykandpatrick.vico.compose.cartesian.marker.rememberDefaultCartesianMarker
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
+import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.Insets
 import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
@@ -39,11 +43,13 @@ import kotlin.math.roundToInt
 /** Punto genérico indexado para gráficas cartesianas de Ferro. */
 data class FerroChartEntry(val xLabel: String, val tooltipTitle: String, val value: Double, val formattedValue: String)
 
-private val FerroChartHeight = 220.dp
-private val FerroChartColumnWidth = 14.dp
-private val FerroChartPointSize = 8.dp
-private val FerroChartStrokeWidth = 2.dp
-private val FerroChartAxisLineWidth = 1.dp
+private const val FERRO_LINE_CHART_MAX_ZOOM = 4f
+
+private val FitWithoutStretchingZoom =
+    Zoom { context, layerDimensions, bounds ->
+        val contentZoom = Zoom.Content.getValue(context, layerDimensions, bounds)
+        if (contentZoom > 0f) minOf(1f, contentZoom) else 1f
+    }
 
 /**
  * Gráfica de línea temporal basada en Vico 3 con colores y tipografía de [FerroTheme].
@@ -61,6 +67,7 @@ fun FerroLineChart(
     val typography = FerroTheme.typography
     val spacing = FerroTheme.spacing
     val radius = FerroTheme.radius
+    val sizes = FerroTheme.sizes
 
     val modelProducer = remember { CartesianChartModelProducer() }
     LaunchedEffect(entries) {
@@ -87,25 +94,25 @@ fun FerroLineChart(
             style = typography.label.copy(color = colors.inkMuted),
             margins = Insets(horizontal = spacing.space1, vertical = spacing.space1)
         )
-    val axisLine = rememberLineComponent(fill = Fill(colors.line), thickness = FerroChartAxisLineWidth)
-    val guideline = rememberLineComponent(fill = Fill(colors.line), thickness = FerroChartAxisLineWidth)
+    val axisLine = rememberLineComponent(fill = Fill(colors.line), thickness = sizes.borderThin)
+    val guideline = rememberLineComponent(fill = Fill(colors.line), thickness = sizes.borderThin)
 
     val pointComponent =
         rememberShapeComponent(
             fill = Fill(colors.ink),
             shape = CircleShape,
             strokeFill = Fill(colors.bg),
-            strokeThickness = FerroChartStrokeWidth
+            strokeThickness = sizes.chartStrokeWidth
         )
     val line =
         LineCartesianLayer.rememberLine(
             fill = LineCartesianLayer.LineFill.single(Fill(colors.ink)),
-            stroke = LineCartesianLayer.LineStroke.Continuous(thickness = FerroChartStrokeWidth),
+            stroke = LineCartesianLayer.LineStroke.Continuous(thickness = sizes.chartStrokeWidth),
             pointProvider =
                 LineCartesianLayer.PointProvider.single(
                     LineCartesianLayer.Point(
                         component = pointComponent,
-                        size = FerroChartPointSize
+                        size = sizes.chartPointSize
                     )
                 )
         )
@@ -132,13 +139,13 @@ fun FerroLineChart(
                     fill = Fill(colors.surfaceRaised),
                     shape = RoundedCornerShape(radius.sm),
                     strokeFill = Fill(colors.lineStrong),
-                    strokeThickness = FerroChartAxisLineWidth
+                    strokeThickness = sizes.borderThin
                 )
         )
     val markerGuideline =
         rememberLineComponent(
             fill = Fill(colors.lineStrong),
-            thickness = FerroChartAxisLineWidth
+            thickness = sizes.borderThin
         )
     val markerFormatter =
         remember(entries) {
@@ -159,13 +166,39 @@ fun FerroLineChart(
             valueFormatter = markerFormatter,
             guideline = markerGuideline
         )
+    val scrollState =
+        rememberVicoScrollState(
+            scrollEnabled = true,
+            initialScroll = Scroll.Absolute.Start
+        )
+    val zoomState =
+        rememberVicoZoomState(
+            zoomEnabled = true,
+            initialZoom = FitWithoutStretchingZoom,
+            minZoom = FitWithoutStretchingZoom,
+            maxZoom = remember { Zoom.fixed(FERRO_LINE_CHART_MAX_ZOOM) }
+        )
+    val bottomItemPlacer =
+        remember {
+            HorizontalAxis.ItemPlacer.aligned(addExtremeLabelPadding = true)
+        }
+    val lineLayerPadding =
+        remember(spacing.space2) {
+            { _: com.patrykandpatrick.vico.compose.common.data.ExtraStore ->
+                CartesianLayerPadding(
+                    scalableStart = spacing.space2,
+                    scalableEnd = spacing.space2
+                )
+            }
+        }
 
     ProvideVicoTheme(vicoTheme) {
         CartesianChartHost(
             chart =
                 rememberCartesianChart(
                     rememberLineCartesianLayer(
-                        lineProvider = LineCartesianLayer.LineProvider.series(line)
+                        lineProvider = LineCartesianLayer.LineProvider.series(line),
+                        pointSpacing = sizes.chartPointSpacing
                     ),
                     startAxis =
                         VerticalAxis.rememberStart(
@@ -181,15 +214,19 @@ fun FerroLineChart(
                             label = axisLabel,
                             tick = null,
                             guideline = null,
-                            valueFormatter = bottomAxisFormatter
+                            valueFormatter = bottomAxisFormatter,
+                            itemPlacer = bottomItemPlacer
                         ),
-                    marker = marker
+                    marker = marker,
+                    layerPadding = lineLayerPadding
                 ),
             modelProducer = modelProducer,
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .height(FerroChartHeight)
+                    .height(sizes.chartHeight),
+            scrollState = scrollState,
+            zoomState = zoomState
         )
     }
 }
@@ -210,6 +247,7 @@ fun FerroColumnChart(
     val typography = FerroTheme.typography
     val spacing = FerroTheme.spacing
     val radius = FerroTheme.radius
+    val sizes = FerroTheme.sizes
 
     val modelProducer = remember { CartesianChartModelProducer() }
     LaunchedEffect(entries) {
@@ -236,13 +274,13 @@ fun FerroColumnChart(
             style = typography.label.copy(color = colors.inkMuted),
             margins = Insets(horizontal = spacing.space1, vertical = spacing.space1)
         )
-    val axisLine = rememberLineComponent(fill = Fill(colors.line), thickness = FerroChartAxisLineWidth)
-    val guideline = rememberLineComponent(fill = Fill(colors.line), thickness = FerroChartAxisLineWidth)
+    val axisLine = rememberLineComponent(fill = Fill(colors.line), thickness = sizes.borderThin)
+    val guideline = rememberLineComponent(fill = Fill(colors.line), thickness = sizes.borderThin)
 
     val columnComponent =
         rememberLineComponent(
             fill = Fill(colors.ink),
-            thickness = FerroChartColumnWidth,
+            thickness = sizes.chartColumnWidth,
             shape = RoundedCornerShape(topStart = radius.sm, topEnd = radius.sm)
         )
 
@@ -268,13 +306,13 @@ fun FerroColumnChart(
                     fill = Fill(colors.surfaceRaised),
                     shape = RoundedCornerShape(radius.sm),
                     strokeFill = Fill(colors.lineStrong),
-                    strokeThickness = FerroChartAxisLineWidth
+                    strokeThickness = sizes.borderThin
                 )
         )
     val markerGuideline =
         rememberLineComponent(
             fill = Fill(colors.lineStrong),
-            thickness = FerroChartAxisLineWidth
+            thickness = sizes.borderThin
         )
     val markerFormatter =
         remember(entries) {
@@ -295,13 +333,39 @@ fun FerroColumnChart(
             valueFormatter = markerFormatter,
             guideline = markerGuideline
         )
+    val scrollState =
+        rememberVicoScrollState(
+            scrollEnabled = false,
+            initialScroll = Scroll.Absolute.Start
+        )
+    val zoomState =
+        rememberVicoZoomState(
+            zoomEnabled = false,
+            initialZoom = FitWithoutStretchingZoom,
+            minZoom = FitWithoutStretchingZoom,
+            maxZoom = remember { Zoom.fixed(1f) }
+        )
+    val bottomItemPlacer =
+        remember {
+            HorizontalAxis.ItemPlacer.aligned(addExtremeLabelPadding = true)
+        }
+    val columnLayerPadding =
+        remember(spacing.space1) {
+            { _: com.patrykandpatrick.vico.compose.common.data.ExtraStore ->
+                CartesianLayerPadding(
+                    scalableStart = spacing.space1,
+                    scalableEnd = spacing.space1
+                )
+            }
+        }
 
     ProvideVicoTheme(vicoTheme) {
         CartesianChartHost(
             chart =
                 rememberCartesianChart(
                     rememberColumnCartesianLayer(
-                        columnProvider = ColumnCartesianLayer.ColumnProvider.series(columnComponent)
+                        columnProvider = ColumnCartesianLayer.ColumnProvider.series(columnComponent),
+                        columnCollectionSpacing = spacing.space4
                     ),
                     startAxis =
                         VerticalAxis.rememberStart(
@@ -317,15 +381,19 @@ fun FerroColumnChart(
                             label = axisLabel,
                             tick = null,
                             guideline = null,
-                            valueFormatter = bottomAxisFormatter
+                            valueFormatter = bottomAxisFormatter,
+                            itemPlacer = bottomItemPlacer
                         ),
-                    marker = marker
+                    marker = marker,
+                    layerPadding = columnLayerPadding
                 ),
             modelProducer = modelProducer,
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .height(FerroChartHeight)
+                    .height(sizes.chartHeight),
+            scrollState = scrollState,
+            zoomState = zoomState
         )
     }
 }

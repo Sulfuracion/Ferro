@@ -8,6 +8,7 @@ import com.davidguijo.ferro.core.data.local.dao.WorkoutDao
 import com.davidguijo.ferro.core.data.mapper.toDomain
 import com.davidguijo.ferro.core.data.mapper.toEntity
 import com.davidguijo.ferro.core.domain.model.ExerciseHistoryEntry
+import com.davidguijo.ferro.core.domain.model.ExerciseProgressSetRow
 import com.davidguijo.ferro.core.domain.model.ExerciseSessionMetricRow
 import com.davidguijo.ferro.core.domain.model.MuscleExerciseSetAggregate
 import com.davidguijo.ferro.core.domain.model.MuscleLastTrainedAggregate
@@ -85,10 +86,14 @@ constructor(private val workoutDao: WorkoutDao, private val clock: Clock) :
 
     override fun observeExerciseChartMetrics(
         exerciseId: String,
-        sinceMillis: Long?
+        sinceMillis: Long?,
+        latestBodyWeightKg: Double?
     ): Flow<List<ExerciseSessionMetricRow>> = workoutDao
-        .observeExerciseChartMetrics(exerciseId = exerciseId, sinceMillis = sinceMillis)
-        .map { rows ->
+        .observeExerciseChartMetrics(
+            exerciseId = exerciseId,
+            sinceMillis = sinceMillis,
+            latestBodyWeightKg = latestBodyWeightKg
+        ).map { rows ->
             rows.map { row ->
                 ExerciseSessionMetricRow(
                     workoutId = row.workoutId,
@@ -108,6 +113,26 @@ constructor(private val workoutDao: WorkoutDao, private val clock: Clock) :
                     reps = row.reps,
                     weightKg = row.bestWeightKg,
                     achievedAt = row.achievedAt
+                )
+            }
+        }
+
+    override fun observeCompletedExerciseSets(): Flow<List<ExerciseProgressSetRow>> =
+        workoutDao.observeCompletedExerciseSets().map { rows ->
+            rows.map { row ->
+                ExerciseProgressSetRow(
+                    exerciseId = row.exerciseId,
+                    nameEs = row.nameEs,
+                    nameEn = row.nameEn,
+                    trackingType = row.trackingType,
+                    workoutStartedAt = row.workoutStartedAt,
+                    workoutEndedAt = row.workoutEndedAt,
+                    setType = row.setType,
+                    weightKg = row.weightKg,
+                    reps = row.reps,
+                    durationS = row.durationS,
+                    distanceM = row.distanceM,
+                    completed = row.completed
                 )
             }
         }

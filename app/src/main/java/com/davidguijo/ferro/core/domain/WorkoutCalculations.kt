@@ -327,13 +327,14 @@ fun applyTargetPlaceholderIfBlank(set: WorkoutSet, placeholder: SetTargetPlaceho
 /**
  * Prepara un entreno en curso para cerrarlo en transacción como `COMPLETED`:
  * descarta las series pendientes o las marca aplicando placeholders según [incompleteStrategy].
+ * Devuelve `null` si no queda ningún ejercicio con series para guardar.
  */
 fun prepareWorkoutForCompletion(
     workout: WorkoutWithExercises,
     incompleteStrategy: IncompleteSetsStrategy,
     targetPlaceholdersBySetId: Map<String, SetTargetPlaceholder>,
     endedAtMillis: Long
-): WorkoutWithExercises {
+): WorkoutWithExercises? {
     val processedExercises =
         workout.exercises
             .sortedBy { it.workoutExercise.position }
@@ -378,6 +379,7 @@ fun prepareWorkoutForCompletion(
             }
 
     val normalizedExercises = normalizeWorkoutExercises(processedExercises, updatedAt = endedAtMillis)
+    if (normalizedExercises.isEmpty()) return null
     return WorkoutWithExercises(
         workout =
             workout.workout.copy(

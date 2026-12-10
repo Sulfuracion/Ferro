@@ -883,7 +883,11 @@ constructor(
         )
     }
 
-    /** Finaliza y guarda el entreno en transacción (`COMPLETED`, `endedAt`) y limpia la notificación. */
+    /**
+     * Finaliza y guarda el entreno en transacción (`COMPLETED`, `endedAt`) si conserva algún ejercicio
+     * con series; si queda vacío, elimina el borrador `IN_PROGRESS` sin guardarlo. En ambos casos limpia
+     * el estado activo, el descanso y la notificación.
+     */
     suspend fun finishWorkout(incompleteStrategy: IncompleteSetsStrategy): String? = saveMutex.withLock {
         clearPendingSaveFlag()
         val current = _state.value
@@ -896,7 +900,11 @@ constructor(
                 targetPlaceholdersBySetId = current.targetPlaceholdersBySetId,
                 endedAtMillis = now
             )
-        personalRecordRepository.saveCompletedWorkoutAndRecords(completed)
+        if (completed == null) {
+            workoutRepository.deleteWorkout(currentWorkout.workout.id)
+        } else {
+            personalRecordRepository.saveCompletedWorkoutAndRecords(completed)
+        }
         clearRestAndNotificationsLocked()
         lastSessionsByWorkoutExerciseId = emptyMap()
         _state.update {
@@ -907,7 +915,7 @@ constructor(
                 restTimer = null
             )
         }
-        completed.workout.id
+        completed?.workout?.id
     }
 
     /** Descarta el entreno activo (`DISCARDED`) y quita la notificación persistente. */

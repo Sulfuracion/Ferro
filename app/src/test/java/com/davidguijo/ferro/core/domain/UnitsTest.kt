@@ -136,4 +136,35 @@ class UnitsTest {
         assertEquals(90.0, Units.parseLengthToCm("90", LengthUnit.CM)!!, 1e-9)
         assertEquals("15,4 %", Units.formatBodyFat(15.4, localeEs, includeUnit = true))
     }
+
+    @Test
+    fun `formatCompactAxisWeight usa formato k coherente desde 1000 en kg y lb`() {
+        assertEquals("kg", Units.unitSuffix(WeightUnit.KG))
+        assertEquals("lb", Units.unitSuffix(WeightUnit.LB))
+
+        assertEquals("0 kg", Units.formatCompactAxisWeight(0.0, WeightUnit.KG, localeEs))
+        assertEquals("0 kg", Units.formatCompactAxisWeight(-0.0, WeightUnit.KG, localeEn))
+        assertEquals("0 lb", Units.formatCompactAxisWeight(Double.NaN, WeightUnit.LB, localeEn))
+        assertEquals("500 kg", Units.formatCompactAxisWeight(500.0, WeightUnit.KG, localeEs))
+        assertEquals("75,5 kg", Units.formatCompactAxisWeight(75.5, WeightUnit.KG, localeEs))
+        assertEquals("75.5 lb", Units.formatCompactAxisWeight(75.5, WeightUnit.LB, localeEn))
+        assertEquals("1k kg", Units.formatCompactAxisWeight(999.96, WeightUnit.KG, localeEs))
+        assertEquals("1k kg", Units.formatCompactAxisWeight(1_000.0, WeightUnit.KG, localeEs))
+        assertEquals("1,5k kg", Units.formatCompactAxisWeight(1_500.0, WeightUnit.KG, localeEs))
+        assertEquals("1.5k lb", Units.formatCompactAxisWeight(1_500.0, WeightUnit.LB, localeEn))
+        assertEquals("9k kg", Units.formatCompactAxisWeight(9_000.0, WeightUnit.KG, localeEs))
+        assertEquals("18k kg", Units.formatCompactAxisWeight(18_000.0, WeightUnit.KG, localeEs))
+        assertEquals("1M kg", Units.formatCompactAxisWeight(999_990.0, WeightUnit.KG, localeEs))
+        assertEquals("1,5M kg", Units.formatCompactAxisWeight(1_500_000.0, WeightUnit.KG, localeEs))
+        assertEquals("1.5M lb", Units.formatCompactAxisWeight(1_500_000.0, WeightUnit.LB, localeEn))
+        assertEquals("9k", Units.formatCompactAxisWeight(9_000.0, WeightUnit.KG, localeEs, includeUnit = false))
+    }
+
+    @Test
+    fun `formatCompactWeightFromKg convierte a lb antes de compactar`() {
+        // 1000 kg -> 2204.6 lb -> 2,2k lb / 2.2k lb
+        assertEquals("2,2k lb", Units.formatCompactWeightFromKg(1_000.0, WeightUnit.LB, localeEs))
+        assertEquals("2.2k lb", Units.formatCompactWeightFromKg(1_000.0, WeightUnit.LB, localeEn))
+        assertEquals("1k kg", Units.formatCompactWeightFromKg(1_000.0, WeightUnit.KG, localeEs))
+    }
 }

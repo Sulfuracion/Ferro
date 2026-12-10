@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,7 +49,6 @@ import com.davidguijo.ferro.core.designsystem.component.FerroBottomSheet
 import com.davidguijo.ferro.core.designsystem.component.FerroButton
 import com.davidguijo.ferro.core.designsystem.component.FerroButtonVariant
 import com.davidguijo.ferro.core.designsystem.component.FerroCard
-import com.davidguijo.ferro.core.designsystem.component.FerroChip
 import com.davidguijo.ferro.core.designsystem.component.FerroDivider
 import com.davidguijo.ferro.core.designsystem.component.FerroIconButton
 import com.davidguijo.ferro.core.designsystem.component.FerroListItem
@@ -66,14 +63,12 @@ import com.davidguijo.ferro.core.domain.model.Exercise
 import com.davidguijo.ferro.core.domain.model.RoutineFolder
 import com.davidguijo.ferro.core.domain.model.RoutineTemplate
 import com.davidguijo.ferro.core.domain.model.RoutineTemplateProgram
-import com.davidguijo.ferro.core.domain.model.RoutineWithExercises
 
 @Composable
 fun RoutinesScreen(
     onOpenExerciseLibrary: () -> Unit,
     onCreateRoutine: () -> Unit,
     onEditRoutine: (String) -> Unit,
-    onStartWorkout: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RoutinesViewModel = hiltViewModel()
 ) {
@@ -83,7 +78,6 @@ fun RoutinesScreen(
         onOpenExerciseLibrary = onOpenExerciseLibrary,
         onCreateRoutine = onCreateRoutine,
         onEditRoutine = onEditRoutine,
-        onStartWorkout = onStartWorkout,
         onToggleFolderExpanded = viewModel::onToggleFolderExpanded,
         onToggleUncategorizedExpanded = viewModel::onToggleUncategorizedExpanded,
         onOpenCreateFolder = viewModel::onOpenCreateFolder,
@@ -101,8 +95,8 @@ fun RoutinesScreen(
         onRequestDeleteRoutine = viewModel::onRequestDeleteRoutine,
         onDismissDeleteRoutine = viewModel::onDismissDeleteRoutine,
         onConfirmDeleteRoutine = viewModel::onConfirmDeleteRoutine,
-        onOpenRoutinePreview = viewModel::onOpenRoutinePreview,
-        onDismissRoutinePreview = viewModel::onDismissRoutinePreview,
+        onOpenRoutineActions = viewModel::onOpenRoutineActions,
+        onDismissRoutineActions = viewModel::onDismissRoutineActions,
         onOpenTemplateProgram = viewModel::onOpenTemplateProgram,
         onDismissTemplateProgram = viewModel::onDismissTemplateProgram,
         onCopyTemplateProgram = viewModel::onCopyTemplateProgram,
@@ -118,7 +112,6 @@ internal fun RoutinesContent(
     onOpenExerciseLibrary: () -> Unit,
     onCreateRoutine: () -> Unit,
     onEditRoutine: (String) -> Unit,
-    onStartWorkout: (String) -> Unit,
     onToggleFolderExpanded: (String) -> Unit,
     onToggleUncategorizedExpanded: () -> Unit,
     onOpenCreateFolder: () -> Unit,
@@ -136,8 +129,8 @@ internal fun RoutinesContent(
     onRequestDeleteRoutine: (String) -> Unit,
     onDismissDeleteRoutine: () -> Unit,
     onConfirmDeleteRoutine: () -> Unit,
-    onOpenRoutinePreview: (String) -> Unit,
-    onDismissRoutinePreview: () -> Unit,
+    onOpenRoutineActions: (String) -> Unit,
+    onDismissRoutineActions: () -> Unit,
     onOpenTemplateProgram: (String) -> Unit,
     onDismissTemplateProgram: () -> Unit,
     onCopyTemplateProgram: (RoutineTemplateProgram) -> Unit,
@@ -230,16 +223,10 @@ internal fun RoutinesContent(
                             key = { "routine_${it.routineWithExercises.routine.id}" }
                         ) { summary ->
                             val routine = summary.routineWithExercises.routine
-                            val copyName = stringResource(R.string.routine_copy_name_format, routine.name)
                             RoutineSummaryCard(
                                 summary = summary,
-                                onClick = { onOpenRoutinePreview(routine.id) },
-                                onMoveUp = { onMoveRoutine(routine.id, MoveDirection.UP) },
-                                onMoveDown = { onMoveRoutine(routine.id, MoveDirection.DOWN) },
-                                onEdit = { onEditRoutine(routine.id) },
-                                onDuplicate = { onDuplicateRoutine(routine.id, copyName) },
-                                onMoveFolder = { onRequestMoveRoutineToFolder(routine.id) },
-                                onDelete = { onRequestDeleteRoutine(routine.id) }
+                                onClick = { onEditRoutine(routine.id) },
+                                onOpenActions = { onOpenRoutineActions(routine.id) }
                             )
                         }
                     }
@@ -264,16 +251,10 @@ internal fun RoutinesContent(
                             key = { "routine_${it.routineWithExercises.routine.id}" }
                         ) { summary ->
                             val routine = summary.routineWithExercises.routine
-                            val copyName = stringResource(R.string.routine_copy_name_format, routine.name)
                             RoutineSummaryCard(
                                 summary = summary,
-                                onClick = { onOpenRoutinePreview(routine.id) },
-                                onMoveUp = { onMoveRoutine(routine.id, MoveDirection.UP) },
-                                onMoveDown = { onMoveRoutine(routine.id, MoveDirection.DOWN) },
-                                onEdit = { onEditRoutine(routine.id) },
-                                onDuplicate = { onDuplicateRoutine(routine.id, copyName) },
-                                onMoveFolder = { onRequestMoveRoutineToFolder(routine.id) },
-                                onDelete = { onRequestDeleteRoutine(routine.id) }
+                                onClick = { onEditRoutine(routine.id) },
+                                onOpenActions = { onOpenRoutineActions(routine.id) }
                             )
                         }
                     }
@@ -356,39 +337,22 @@ internal fun RoutinesContent(
         )
     }
 
-    val previewRoutine = uiState.previewRoutine
-    if (previewRoutine != null) {
-        val copyName = stringResource(R.string.routine_copy_name_format, previewRoutine.routine.name)
-        RoutinePreviewSheet(
-            routineWithExercises = previewRoutine,
-            exercisesById = uiState.exercisesById,
-            isSpanish = uiState.isSpanish,
-            weightUnit = uiState.weightUnit,
-            defaultRestSeconds = uiState.defaultRestSeconds,
-            onStartWorkout = {
-                val id = previewRoutine.routine.id
-                onDismissRoutinePreview()
-                onStartWorkout(id)
-            },
+    val actionsRoutine = uiState.routineActionsMenu
+    if (actionsRoutine != null) {
+        val routine = actionsRoutine.routineWithExercises.routine
+        val copyName = stringResource(R.string.routine_copy_name_format, routine.name)
+        RoutineActionsSheet(
+            summary = actionsRoutine,
             onEdit = {
-                val id = previewRoutine.routine.id
-                onDismissRoutinePreview()
-                onEditRoutine(id)
+                onDismissRoutineActions()
+                onEditRoutine(routine.id)
             },
-            onDuplicate = {
-                val id = previewRoutine.routine.id
-                onDismissRoutinePreview()
-                onDuplicateRoutine(id, copyName)
-            },
-            onMoveFolder = {
-                val id = previewRoutine.routine.id
-                onDismissRoutinePreview()
-                onRequestMoveRoutineToFolder(id)
-            },
-            onDelete = {
-                onRequestDeleteRoutine(previewRoutine.routine.id)
-            },
-            onDismiss = onDismissRoutinePreview
+            onDuplicate = { onDuplicateRoutine(routine.id, copyName) },
+            onMoveFolder = { onRequestMoveRoutineToFolder(routine.id) },
+            onMoveUp = { onMoveRoutine(routine.id, MoveDirection.UP) },
+            onMoveDown = { onMoveRoutine(routine.id, MoveDirection.DOWN) },
+            onDelete = { onRequestDeleteRoutine(routine.id) },
+            onDismiss = onDismissRoutineActions
         )
     }
 
@@ -490,18 +454,8 @@ private fun FolderSectionHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoutineSummaryCard(
-    summary: RoutineSummaryUi,
-    onClick: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onMoveFolder: () -> Unit,
-    onDelete: () -> Unit
-) {
+private fun RoutineSummaryCard(summary: RoutineSummaryUi, onClick: () -> Unit, onOpenActions: () -> Unit) {
     val colors = FerroTheme.colors
     val spacing = FerroTheme.spacing
     val routine = summary.routineWithExercises.routine
@@ -539,18 +493,9 @@ private fun RoutineSummaryCard(
                 )
             }
             FerroIconButton(
-                painter = painterResource(R.drawable.ic_arrow_upward),
-                contentDescription = stringResource(R.string.routine_move_up_cd),
-                onClick = onMoveUp,
-                enabled = summary.canMoveUp,
-                tint = colors.inkMuted,
-                iconSize = FerroTheme.sizes.iconMd
-            )
-            FerroIconButton(
-                painter = painterResource(R.drawable.ic_arrow_downward),
-                contentDescription = stringResource(R.string.routine_move_down_cd),
-                onClick = onMoveDown,
-                enabled = summary.canMoveDown,
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.routine_more_actions_cd),
+                onClick = onOpenActions,
                 tint = colors.inkMuted,
                 iconSize = FerroTheme.sizes.iconMd
             )
@@ -564,33 +509,6 @@ private fun RoutineSummaryCard(
                 color = colors.inkSubtle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Spacer(modifier = Modifier.height(spacing.space3))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(spacing.space2),
-            verticalArrangement = Arrangement.spacedBy(spacing.space2)
-        ) {
-            FerroChip(
-                label = stringResource(R.string.routine_edit_action),
-                selected = false,
-                onClick = onEdit
-            )
-            FerroChip(
-                label = stringResource(R.string.routine_duplicate_action),
-                selected = false,
-                onClick = onDuplicate
-            )
-            FerroChip(
-                label = stringResource(R.string.routine_move_folder_action),
-                selected = false,
-                onClick = onMoveFolder
-            )
-            FerroChip(
-                label = stringResource(R.string.routine_delete_action),
-                selected = false,
-                onClick = onDelete
             )
         }
     }
@@ -785,123 +703,105 @@ private fun MoveRoutineToFolderSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RoutinePreviewSheet(
-    routineWithExercises: RoutineWithExercises,
-    exercisesById: Map<String, Exercise>,
-    isSpanish: Boolean,
-    weightUnit: WeightUnit,
-    defaultRestSeconds: Int,
-    onStartWorkout: () -> Unit,
+private fun RoutineActionsSheet(
+    summary: RoutineSummaryUi,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onMoveFolder: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = FerroTheme.colors
-    val spacing = FerroTheme.spacing
-    val routine = routineWithExercises.routine
+    val routine = summary.routineWithExercises.routine
 
     FerroBottomSheet(
         onDismissRequest = onDismiss,
         title = routine.name
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = spacing.space4),
-            verticalArrangement = Arrangement.spacedBy(spacing.space3)
-        ) {
-            if (routine.notes.isNotBlank()) {
-                Text(
-                    text = routine.notes,
-                    style = FerroTheme.typography.body,
-                    color = colors.inkMuted
+        FerroListItem(
+            title = stringResource(R.string.routine_edit_action),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.inkMuted
                 )
-            }
-
-            FerroButton(
-                text = stringResource(R.string.routine_preview_start_workout),
-                onClick = onStartWorkout,
-                variant = FerroButtonVariant.Primary,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing.space2),
-                verticalArrangement = Arrangement.spacedBy(spacing.space2)
-            ) {
-                FerroChip(
-                    label = stringResource(R.string.routine_edit_action),
-                    selected = false,
-                    onClick = onEdit
+            },
+            onClick = onEdit
+        )
+        FerroDivider()
+        FerroListItem(
+            title = stringResource(R.string.routine_duplicate_action),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_content_copy),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.inkMuted
                 )
-                FerroChip(
-                    label = stringResource(R.string.routine_duplicate_action),
-                    selected = false,
-                    onClick = onDuplicate
+            },
+            onClick = onDuplicate
+        )
+        FerroDivider()
+        FerroListItem(
+            title = stringResource(R.string.routine_move_folder_action),
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_folder),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.inkMuted
                 )
-                FerroChip(
-                    label = stringResource(R.string.routine_move_folder_action),
-                    selected = false,
-                    onClick = onMoveFolder
+            },
+            onClick = onMoveFolder
+        )
+        FerroDivider()
+        FerroListItem(
+            title = stringResource(R.string.routine_move_up_action),
+            enabled = summary.canMoveUp,
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_upward),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.inkMuted
                 )
-                FerroChip(
-                    label = stringResource(R.string.routine_delete_action),
-                    selected = false,
-                    onClick = onDelete
+            },
+            onClick = onMoveUp
+        )
+        FerroDivider()
+        FerroListItem(
+            title = stringResource(R.string.routine_move_down_action),
+            enabled = summary.canMoveDown,
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_downward),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.inkMuted
                 )
-            }
-
-            FerroDivider()
-
-            routineWithExercises.exercises.forEach { exerciseWithSets ->
-                val routineExercise = exerciseWithSets.routineExercise
-                val exercise = exercisesById[routineExercise.exerciseId]
-                val exerciseName = exercise?.localizedName(isSpanish) ?: routineExercise.exerciseId
-                val restSec = routineExercise.restSeconds ?: defaultRestSeconds
-                val normalSetNumbers = computeNormalSetNumbers(exerciseWithSets.sets.map { it.setType })
-
-                PreviewExerciseItem(
-                    exerciseName = exerciseName,
-                    supersetGroup = routineExercise.supersetGroup,
-                    restSeconds = restSec,
-                    notes = routineExercise.notes,
-                    setsContent = {
-                        exerciseWithSets.sets.forEachIndexed { index, set ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(spacing.space2)
-                            ) {
-                                SetTypeBadge(
-                                    type = set.setType.toFerroSetType(),
-                                    setNumber = normalSetNumbers.getOrElse(index) { index + 1 }
-                                )
-                                Text(
-                                    text =
-                                        formatSetTargetSummary(
-                                            targetWeightKg = set.targetWeightKg,
-                                            targetRepsMin = set.targetRepsMin,
-                                            targetRepsMax = set.targetRepsMax,
-                                            targetDurationS = set.targetDurationS,
-                                            targetDistanceM = set.targetDistanceM,
-                                            weightUnit = weightUnit,
-                                            isSpanish = isSpanish
-                                        ),
-                                    style = FerroTheme.typography.number,
-                                    color = colors.ink
-                                )
-                            }
-                        }
-                    }
+            },
+            onClick = onMoveDown
+        )
+        FerroDivider()
+        FerroListItem(
+            title = stringResource(R.string.routine_delete_action),
+            titleColor = colors.danger,
+            leadingContent = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = null,
+                    modifier = Modifier.size(FerroTheme.sizes.iconMd),
+                    tint = colors.danger
                 )
-            }
-        }
+            },
+            onClick = onDelete
+        )
     }
 }
 
@@ -1102,7 +1002,6 @@ private fun RoutinesScreenPreview() {
             onOpenExerciseLibrary = {},
             onCreateRoutine = {},
             onEditRoutine = {},
-            onStartWorkout = {},
             onToggleFolderExpanded = {},
             onToggleUncategorizedExpanded = {},
             onOpenCreateFolder = {},
@@ -1120,8 +1019,8 @@ private fun RoutinesScreenPreview() {
             onRequestDeleteRoutine = {},
             onDismissDeleteRoutine = {},
             onConfirmDeleteRoutine = {},
-            onOpenRoutinePreview = {},
-            onDismissRoutinePreview = {},
+            onOpenRoutineActions = {},
+            onDismissRoutineActions = {},
             onOpenTemplateProgram = {},
             onDismissTemplateProgram = {},
             onCopyTemplateProgram = {},
